@@ -1,0 +1,3502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DTF Gang Sheet Auto-Packer v33 — ToteBags</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Patrón ajedrezado para simular transparencia en miniaturas y lienzo DTF */
+    .checkerboard {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    @media (prefers-color-scheme: dark) {
+      .checkerboard {
+        background-color: #0f172a;
+        background-image:
+          linear-gradient(45deg, #1e293b 25%, transparent 25%),
+          linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #1e293b 75%),
+          linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      }
+    }
+    /* Scrollbars suaves */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.4); border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+  
+    /* Botón flotante para Buscar mejor acomodo */
+    #btnOptimizeBestLayout {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      z-index: 35;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.45);
+    }
+    body:has(#selectedDimLayer:not(.hidden)) #btnOptimizeBestLayout {
+      bottom: 108px;
+    }
+    main {
+      padding-bottom: 84px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased">
+  <!-- Contenedor principal -->
+  <div class="flex flex-col min-h-screen">
+    <!-- Barra superior -->
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+      <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-sm">
+            DTF
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">
+              Armador DTF para ToteBags
+            </h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Prototipo Gang Sheet · Persistencia local lista para migrar a API
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="planoHeaderActions" class="flex flex-wrap items-center gap-2">
+            <button id="btnPack" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shadow-sm transition active:scale-[0.99]">
+              Auto-acomodar
+            </button>
+            <button id="btnExportPng" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm transition">
+              Exportar PNG
+            </button>
+            <button type="button" id="btnExportPsd" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium shadow-sm transition">
+              Exportar PSD
+            </button>
+            <label class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer select-none" title="Agrupar copias repetidas en carpetas de Photoshop">
+              <input id="psdGroupCopies" type="checkbox" class="rounded accent-sky-600" checked />
+              Grupos PSD
+            </label>
+            <button id="btnSaveJson" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition">
+              Guardar proyecto
+            </button>
+            <label class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition cursor-pointer">
+              Cargar JSON
+              <input id="inputLoadJson" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+            <button id="btnReset" class="px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-medium transition">
+              Limpiar
+            </button>
+          </div>
+
+          <div class="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-slate-100 dark:bg-slate-800 p-0.5">
+            <button type="button" id="btnTabPlano" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold transition">Regulador de plano</button>
+            <button type="button" id="btnTabConverter" class="px-3 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-700 text-xs font-semibold transition">Convertidor de sticker</button>
+          </div>
+          <button type="button" id="btnOpenStickerConverter" class="hidden">Convertidor de sticker</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Banner de mensajes (reemplaza alert/confirm) -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- Layout principal: 3 columnas en escritorio, apilado en móvil -->
+    <div id="converterStandaloneView" class="hidden flex-1 max-w-[1400px] w-full mx-auto px-4 py-6">
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <h2 class="text-lg font-bold">Convertidor de sticker</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Módulo independiente · Convierte JPG a PNG removiendo el fondo para dejar solo el objeto</p>
+          </div>
+          
+        </div>
+        <div id="converterMountSlot">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3 text-xs">
+            <div id="convDropZone" class="space-y-2.5 rounded-xl border-2 border-dashed border-amber-400/70 hover:border-amber-300 bg-amber-500/5 p-3 transition">
+              <label for="convFileInput" class="block text-[11px] font-semibold text-amber-300">
+                Cargar imagen (JPG / PNG / cualquiera)
+              </label>
+              <input id="convFileInput" type="file" accept="image/*"
+                class="block w-full text-[11px] text-slate-200 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:bg-amber-500 file:text-slate-950 file:font-semibold hover:file:bg-amber-400 cursor-pointer" />
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span id="convFileNameLabel" class="truncate">Ningún archivo cargado</span>
+                <span class="shrink-0 text-amber-300/80">o arrastra aquí</span>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-[11px] text-slate-300">Color de fondo a quitar</label>
+              <select id="convBgMode" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100">
+                <option value="auto" selected>Automático (detecta borde)</option>
+                <option value="corner">Muestra esquina (rosa, azul, etc.)</option>
+                <option value="white">Blanco</option>
+                <option value="black">Negro</option>
+              </select>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="text-slate-300">Sensibilidad de fondo</span>
+                <span id="convTolVal" class="font-semibold text-amber-300">26</span>
+              </div>
+              <input id="convTolInput" type="range" min="4" max="90" value="26" class="w-full accent-amber-400" />
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="text-slate-300">Suavizado de bordes</span>
+                <span id="convSoftVal" class="font-semibold text-amber-300">12</span>
+              </div>
+              <input id="convSoftInput" type="range" min="0" max="40" value="12" class="w-full accent-amber-400" />
+            </div>
+
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="convKeepInterior" type="checkbox" class="rounded accent-amber-400" checked />
+              Proteger huecos interiores (evita comer el objeto)
+            </label>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="convKeepWhiteOutline" type="checkbox" class="rounded accent-amber-400" checked />
+                Conservar borde blanco
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="convLockBlackBg" type="checkbox" class="rounded accent-amber-400" />
+                Forzar negro
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="convAutoTrim" type="checkbox" class="rounded accent-amber-400" checked />
+                Recortar márgenes
+              </label>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between">
+                <span class="text-slate-300">Recorte / expansión de borde</span>
+                <span id="convExpandVal" class="font-semibold text-amber-300">0 px</span>
+              </div>
+              <input id="convExpandInput" type="range" min="-20" max="20" value="0" class="w-full accent-amber-400" />
+            </div>
+
+            <div class="space-y-1.5 pt-1 border-t border-slate-800">
+              <label class="block text-[11px] font-semibold text-slate-300">Estilo de borde del sticker</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-conv-border="none" class="conv-border-btn px-2 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold">Sin borde</button>
+                <button type="button" data-conv-border="white" class="conv-border-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium">Blanco</button>
+                <button type="button" data-conv-border="black" class="conv-border-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium">Negro</button>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>Grosor del borde</span>
+                <span id="convBorderSizeVal" class="font-semibold text-amber-300">12 px</span>
+              </div>
+              <input id="convBorderSizeInput" type="range" min="2" max="40" value="12" class="w-full accent-amber-400" />
+            </div>
+
+            <div class="space-y-1.5 pt-1 border-t border-slate-800">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="convAutoEnhance" type="checkbox" class="rounded accent-amber-400" checked />
+                Mejora automática de calidad (2× + nitidez)
+              </label>
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>Intensidad de nitidez</span>
+                <span id="convSharpVal" class="font-semibold text-amber-300">45%</span>
+              </div>
+              <input id="convSharpInput" type="range" min="0" max="100" value="45" class="w-full accent-amber-400" />
+            </div>
+
+            <div class="pt-1 space-y-1.5">
+              <p class="text-[11px] font-semibold text-slate-300">Pincel de retoque manual</p>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-conv-tool="none" class="conv-tool-btn px-2 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold">Ver</button>
+                <button type="button" data-conv-tool="erase" class="conv-tool-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium">Borrar</button>
+                <button type="button" data-conv-tool="restore" class="conv-tool-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium">Restaurar</button>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                <span>Tamaño pincel</span>
+                <span id="convBrushVal">24 px</span>
+              </div>
+              <input id="convBrushInput" type="range" min="4" max="80" value="24" class="w-full accent-amber-400" />
+            </div>
+
+            <div class="pt-2 flex flex-col gap-2">
+              <button type="button" id="btnConvDownloadPng" disabled class="w-full px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold">
+                Descargar PNG sin fondo
+              </button>
+              <button type="button" id="btnConvSendToSheet" disabled class="w-full px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-40 text-white font-semibold">
+                Enviar al armador (58×100 cm)
+              </button>
+            </div>
+
+            <!-- Tabla embebida de medidas y copias para enviar directo al armador -->
+            <div id="convInlineDimsPanel" class="mt-2 rounded-xl border border-slate-700 bg-slate-900/90 p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-amber-300">Medidas y piezas para el plano</span>
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer select-none">
+                  <input id="convInlineLockRatio" type="checkbox" class="rounded accent-brand-500" checked />
+                  Proporción
+                </label>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-xs">
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5">Alto cm</label>
+                  <input id="convInlineHeight" type="number" step="0.5" min="0.5" value="12"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5">Ancho cm</label>
+                  <input id="convInlineWidth" type="number" step="0.5" min="0.5" value="12"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5">Copias</label>
+                  <input id="convInlineQty" type="number" min="1" max="500" value="1"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white" />
+                </div>
+              </div>
+              <p id="convInlineDimsHint" class="text-[10px] text-slate-400">Carga una imagen para calcular proporción automática.</p>
+            </div>
+          </div>
+
+          <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Original</p>
+              <div class="h-80 rounded-xl border border-slate-800 bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+                <img id="convOriginalPreview" alt="Original" class="max-h-full max-w-full object-contain hidden rounded-lg" style="display:none;" />
+                <span id="convEmptyHint" class="text-xs text-slate-500">Adjunta una imagen para comenzar</span>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Resultado PNG (solo objeto)</p>
+                <div class="flex items-center gap-1.5 text-[11px]">
+                  <button type="button" id="btnConvLoupe" class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-medium">Lupa: OFF</button>
+                  <button type="button" id="btnConvLoupeMinus" class="px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-medium">-</button>
+                  <span id="convLoupeScaleLabel" class="w-11 text-center text-amber-300 font-semibold">3×</span>
+                  <button type="button" id="btnConvLoupePlus" class="px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-medium">+</button>
+                </div>
+              </div>
+              <div id="convOutputWrap" class="relative h-80 rounded-xl border border-slate-800 checkerboard flex items-center justify-center overflow-hidden p-2">
+                <canvas id="convOutputCanvas" class="max-h-full max-w-full object-contain touch-none cursor-crosshair"></canvas>
+                <canvas id="convLoupeCanvas" width="190" height="190" class="hidden pointer-events-none absolute rounded-full border-2 border-amber-400 shadow-2xl bg-slate-950/90"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+    </div>
+<main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Panel izquierdo: Configuración de tiraje y costos -->
+      <aside class="lg:col-span-3 space-y-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1">
+        <!-- Gestión de proyectos (local + JSON) -->
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Proyecto</h2>
+            <span id="projectSavedStatus" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">Local</span>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="projectNameInput" type="text" placeholder="Nombre del proyecto..." class="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs" />
+            <button type="button" id="btnSaveProjectSlot" class="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">
+              Guardar
+            </button>
+          </div>
+          <div class="flex gap-1.5">
+            <select id="savedProjectsSelect" class="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs">
+              <option value="">Proyectos guardados...</option>
+            </select>
+            <button type="button" id="btnLoadProjectSlot" class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium">
+              Abrir
+            </button>
+            <button type="button" id="btnDeleteProjectSlot" title="Borrar proyecto guardado" class="px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold">
+              ×
+            </button>
+          </div>
+        </section>
+
+        <!-- Configuración de plancha -->
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">1. Configuración del tiraje</h2>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 font-medium">
+              Proveedor DTF
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Ancho (cm)</label>
+              <input id="sheetWidth" type="number" step="0.5" min="10" max="200" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Largo (cm)</label>
+              <input id="sheetHeight" type="number" step="1" min="10" max="500" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Separación (cm)</label>
+              <input id="gapCm" type="number" step="0.1" min="0" max="10" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Margen borde (cm)</label>
+              <input id="marginCm" type="number" step="0.1" min="0" max="10" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Resolución (DPI)</label>
+              <select id="dpiSelect" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
+                <option value="150">150 DPI (Rápido)</option>
+                <option value="300">300 DPI (Impresión)</option>
+              </select>
+            </div>
+            <div class="flex flex-col justify-end">
+              <label class="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs font-medium cursor-pointer select-none">
+                <input id="allowRotation" type="checkbox" class="rounded accent-brand-600" />
+                Rotar 0° / 90°
+              </label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="showGuides" type="checkbox" class="rounded accent-brand-600" checked />
+              Guías y márgenes
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="showGrid" type="checkbox" class="rounded accent-brand-600" checked />
+              Cuadrícula cm
+            </label>
+          </div>
+        </section>
+
+        <!-- Calculadora aproximada por área de impresión -->
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <h2 class="text-sm font-semibold">2. Costo aprox. por área (Stickers)</h2>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Costo tiraje ($)</label>
+              <input id="sheetPrice" type="number" step="0.01" min="0" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Base cálculo</label>
+              <select id="costBasisSelect" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-sm">
+                <option value="area">Área impresa (cm²)</option>
+                <option value="equal">Reparto parejo / pza</option>
+              </select>
+            </div>
+          </div>
+          <input id="bagPrice" type="hidden" value="0" />
+
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">Área impresa (stickers):</span>
+              <span id="costDtf" class="font-semibold">0 cm²</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">Costo / cm² aprox.:</span>
+              <span id="costBags" class="font-semibold">$0.0000</span>
+            </div>
+            <div class="border-t border-slate-200 dark:border-slate-700 pt-1.5 flex justify-between text-sm">
+              <span class="font-semibold">Costo tiraje ingresado:</span>
+              <span id="costTotal" class="font-bold text-brand-600 dark:text-brand-400">$0.00</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Aprox. por sticker (promedio):</span>
+              <span id="costPerUnit" class="font-semibold text-emerald-600 dark:text-emerald-400">$0.00 / pza</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Carga de diseños y presets -->
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <h2 class="text-sm font-semibold">3. Cargar diseños</h2>
+
+          <label class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 dark:hover:border-brand-400 p-4 text-center cursor-pointer transition">
+            <span class="text-sm font-medium text-brand-600 dark:text-brand-400">Subir PNG / JPG / SVG</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Soporta transparencia · Selección múltiple</span>
+            <input id="designUpload" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple class="hidden" />
+          </label>
+
+          <div class="space-y-1.5">
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Presets rápidos para probar:</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-preset="frontal" class="preset-btn px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-left transition">
+                + Frontal (26×32 cm)
+              </button>
+              <button data-preset="pocket" class="preset-btn px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-left transition">
+                + Bolsillo (12×12 cm)
+              </button>
+              <button data-preset="banner" class="preset-btn px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-left transition">
+                + Franja (35×9 cm)
+              </button>
+              <button data-preset="badge" class="preset-btn px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-left transition">
+                + Etiqueta (8×5 cm)
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Lista de diseños -->
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Diseños en lote</h2>
+            <span id="designCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-medium">0</span>
+          </div>
+          <div id="designsList" class="space-y-2.5 max-h-[480px] overflow-y-auto pr-1"></div>
+        </section>
+      </aside>
+
+      <!-- Panel central/derecho: Métricas y Lienzo Interactivo -->
+      <section class="lg:col-span-9 space-y-4">
+        <!-- Tarjetas de métricas -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Aprovechamiento</p>
+            <p id="metricEfficiency" class="text-2xl font-bold mt-0.5">0%</p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Largo usado</p>
+            <p id="metricUsedHeight" class="text-2xl font-bold mt-0.5">0 cm</p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Piezas colocadas</p>
+            <p id="metricPlaced" class="text-2xl font-bold mt-0.5">0 / 0</p>
+          </div>
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Sin acomodar</p>
+            <p id="metricUnplaced" class="text-2xl font-bold mt-0.5 text-amber-600 dark:text-amber-400">0</p>
+          </div>
+        </div>
+
+        <!-- Alerta de piezas sin acomodar -->
+        <div id="overflowAlert" class="hidden rounded-2xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div id="overflowText">Hay piezas que no cupieron en la plancha actual.</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnShowUnplaced" class="px-3 py-1.5 rounded-xl border border-amber-500/70 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-xs font-semibold transition">
+              Ver piezas sin acomodar
+            </button>
+            <button id="btnExtendSheet" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium">
+              Aumentar largo +25 cm
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel desplegable con detalle de piezas sin acomodar -->
+        <div id="unplacedBreakdownPanel" class="hidden rounded-2xl border border-amber-300/80 dark:border-amber-800/70 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+              Detalle de piezas sin acomodar
+            </h3>
+            <button type="button" id="btnCloseUnplaced" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium">
+              Ocultar
+            </button>
+          </div>
+          <div id="unplacedBreakdownList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+
+        <!-- Barra de herramientas del lienzo -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="font-semibold text-slate-700 dark:text-slate-300">Selección:</span>
+            <span id="selectedInfo" class="text-slate-500 dark:text-slate-400">Ninguna pieza seleccionada</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btnRotateSelected" disabled class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Rotar 90°
+            </button>
+            <button id="btnNudgeLeft" disabled class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">←</button>
+            <button id="btnNudgeUp" disabled class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">↑</button>
+            <button id="btnNudgeDown" disabled class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">↓</button>
+            <button id="btnNudgeRight" disabled class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">→</button>
+            <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-1"></div>
+            <button id="btnZoomOut" class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">-</button>
+            <span id="zoomLabel" class="text-xs font-medium w-14 text-center">100%</span>
+            <button id="btnZoomIn" class="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">+</button>
+            <button type="button" id="btnZoom400" class="px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800" title="Zoom 400%">400%</button>
+            <button type="button" id="btnZoom800" class="px-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800" title="Zoom 800%">800%</button>
+          </div>
+        </div>
+
+        <!-- Contenedor del lienzo -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div id="canvasViewport" class="w-full overflow-auto rounded-xl checkerboard border border-slate-300 dark:border-slate-700 flex justify-center items-start p-4 min-h-[520px]">
+            <canvas id="sheetCanvas" class="rounded-md shadow-lg bg-white/70 dark:bg-slate-900/60 touch-none cursor-grab"></canvas>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5">
+            Tip: Haz clic o arrastra una pieza para ajustarla manualmente. Usa las flechas del teclado para moverla 0.5 cm (o Shift + flecha para 2 cm).
+          </p>
+
+          <!-- Capa flotante de dimensiones al seleccionar una imagen (Alto primero, luego Ancho) -->
+          <div id="selectedDimLayer" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[min(96vw,920px)] rounded-2xl border border-brand-500/50 bg-slate-900/95 backdrop-blur-md text-slate-100 px-4 py-3 shadow-2xl flex flex-wrap items-end justify-between gap-3">
+            <div class="space-y-0.5">
+              <p class="text-[11px] uppercase tracking-wider text-brand-300 font-semibold">Dimensiones de pieza seleccionada</p>
+              <p id="dimLayerTitle" class="text-xs text-slate-300">Ninguna</p>
+            </div>
+            <div class="flex flex-wrap items-end gap-2.5 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-0.5">Alto (cm)</label>
+                <input id="dimLayerHeight" type="number" step="0.5" min="0.5" class="w-24 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-0.5">Ancho (cm)</label>
+                <input id="dimLayerWidth" type="number" step="0.5" min="0.5" class="w-24 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-0.5">Copias</label>
+                <input id="dimLayerQty" type="number" min="0" max="500" class="w-20 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs text-white" />
+              </div>
+              <label class="flex items-center gap-1.5 pb-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                <input id="dimLayerLockRatio" type="checkbox" class="rounded accent-brand-500" checked />
+                Proporción
+              </label>
+              <button type="button" id="btnCloseDimLayer" class="px-3 py-1.5 rounded-xl border border-slate-600 hover:bg-slate-800 text-slate-200 font-medium">
+                Cerrar
+              </button>
+              <button type="button" id="btnConfirmDimLayer" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+                Confirmar
+              </button>
+              <button type="button" id="btnApplyDimLayer" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold">
+                Aplicar (Enter)
+              </button>
+            </div>
+          </div>
+
+          <!-- Botón final para buscar el mejor acomodo global con todas las medidas -->
+          <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-slate-500 dark:text-slate-400">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">Optimizador global:</span>
+              Compara múltiples estrategias de acomodo (área, alto, ancho, rotación y orden) y conserva la de menor largo usado.
+            </div>
+            <button type="button" id="btnOptimizeBestLayout" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              Buscar mejor acomodo
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * DTF Gang Sheet Auto-Packer — Prototipo Web
+     * Arquitectura:
+     * - Estado centralizado en `state` con persistencia en localStorage (`STORAGE_KEY`).
+     * - Caché de imágenes en memoria (`imageCache`) para renderizado rápido y exportación PNG.
+     * - Algoritmo de acomodo Shelf + Best-Area-Fit con rotación opcional de 90°.
+     * - Renderizado interactivo en Canvas con cuadrícula, márgenes, selección, drag & drop y nudge.
+     */
+    const STORAGE_KEY = 'dtf_tote_packer_state_v1';
+
+    const DEFAULT_STATE = {
+      sheet: {
+        widthCm: 58,
+        heightCm: 100,
+        gapCm: 0.8,
+        marginCm: 0.5,
+        dpi: 150,
+        allowRotation: true,
+        showGuides: true,
+        showGrid: true
+      },
+      costs: {
+        sheetPrice100cm: 378,
+        bagUnitPrice: 23
+      },
+      designs: [],
+      placed: [],
+      selectedPlacementId: null,
+      zoom: 1
+    };
+
+    let state = loadInitialState();
+    const imageCache = new Map(); // id -> HTMLImageElement
+
+    const alphaBoundsCache = new Map(); // id -> { sx, sy, sw, sh, nw, nh, ratio }
+
+    function computeAlphaBounds(img) {
+      const nw = img.naturalWidth || img.width || 1;
+      const nh = img.naturalHeight || img.height || 1;
+      const maxSample = 512;
+      const sc = Math.min(1, maxSample / Math.max(nw, nh));
+      const swSample = Math.max(1, Math.round(nw * sc));
+      const shSample = Math.max(1, Math.round(nh * sc));
+
+      const c = document.createElement('canvas');
+      c.width = swSample;
+      c.height = shSample;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, swSample, shSample);
+
+      let minX = swSample, minY = shSample, maxX = -1, maxY = -1;
+      try {
+        const data = ctx.getImageData(0, 0, swSample, shSample).data;
+        for (let y = 0; y < shSample; y++) {
+          const row = y * swSample * 4;
+          for (let x = 0; x < swSample; x++) {
+            if (data[row + x * 4 + 3] > 12) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+      } catch {
+        return { sx: 0, sy: 0, sw: nw, sh: nh, nw, nh, ratio: nw / nh };
+      }
+
+      if (maxX < minX || maxY < minY) {
+        return { sx: 0, sy: 0, sw: nw, sh: nh, nw, nh, ratio: nw / nh };
+      }
+
+      const sx = Math.floor(minX / sc);
+      const sy = Math.floor(minY / sc);
+      const sw = Math.max(1, Math.ceil((maxX - minX + 1) / sc));
+      const sh = Math.max(1, Math.ceil((maxY - minY + 1) / sc));
+      return { sx, sy, sw, sh, nw, nh, ratio: sw / sh };
+    }
+
+    let dragState = null;
+
+    // Referencias DOM
+    const els = {
+      sheetWidth: document.getElementById('sheetWidth'),
+      sheetHeight: document.getElementById('sheetHeight'),
+      gapCm: document.getElementById('gapCm'),
+      marginCm: document.getElementById('marginCm'),
+      dpiSelect: document.getElementById('dpiSelect'),
+      allowRotation: document.getElementById('allowRotation'),
+      showGuides: document.getElementById('showGuides'),
+      showGrid: document.getElementById('showGrid'),
+      sheetPrice: document.getElementById('sheetPrice'),
+      bagPrice: document.getElementById('bagPrice'),
+      designUpload: document.getElementById('designUpload'),
+      designsList: document.getElementById('designsList'),
+      designCountBadge: document.getElementById('designCountBadge'),
+      canvas: document.getElementById('sheetCanvas'),
+      viewport: document.getElementById('canvasViewport'),
+      metricEfficiency: document.getElementById('metricEfficiency'),
+      metricUsedHeight: document.getElementById('metricUsedHeight'),
+      metricPlaced: document.getElementById('metricPlaced'),
+      metricUnplaced: document.getElementById('metricUnplaced'),
+      overflowAlert: document.getElementById('overflowAlert'),
+      overflowText: document.getElementById('overflowText'),
+      costDtf: document.getElementById('costDtf'),
+      costBags: document.getElementById('costBags'),
+      costTotal: document.getElementById('costTotal'),
+      costPerUnit: document.getElementById('costPerUnit'),
+      selectedInfo: document.getElementById('selectedInfo'),
+      zoomLabel: document.getElementById('zoomLabel'),
+      btnPack: document.getElementById('btnPack'),
+      btnExportPng: document.getElementById('btnExportPng'),
+      btnSaveJson: document.getElementById('btnSaveJson'),
+      inputLoadJson: document.getElementById('inputLoadJson'),
+      btnReset: document.getElementById('btnReset'),
+      btnExtendSheet: document.getElementById('btnExtendSheet'),
+      btnRotateSelected: document.getElementById('btnRotateSelected'),
+      btnNudgeLeft: document.getElementById('btnNudgeLeft'),
+      btnNudgeUp: document.getElementById('btnNudgeUp'),
+      btnNudgeDown: document.getElementById('btnNudgeDown'),
+      btnNudgeRight: document.getElementById('btnNudgeRight'),
+      btnZoomIn: document.getElementById('btnZoomIn'),
+      btnZoomOut: document.getElementById('btnZoomOut')
+    };
+
+    // Utilidades
+    function uid() {
+      return 'id_' + Math.random().toString(36).slice(2, 10);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const palette = {
+        info: 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900',
+        success: 'bg-emerald-600 text-white',
+        warn: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      div.className = `px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg transition-opacity ${palette[type] || palette.info}`;
+      div.textContent = message;
+      container.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        setTimeout(() => div.remove(), 250);
+      }, 2800);
+    }
+
+    function saveState() {
+      try {
+        // Evitamos guardar dataUrls gigantes si superan el límite de localStorage
+        const slimDesigns = state.designs.map(d => ({
+          id: d.id,
+          name: d.name,
+          widthCm: d.widthCm,
+          heightCm: d.heightCm,
+          aspectRatio: d.aspectRatio,
+          qty: d.qty,
+          color: d.color,
+          presetType: d.presetType || null,
+          dataUrl: d.dataUrl && d.dataUrl.length < 400000 ? d.dataUrl : null
+        }));
+        const payload = {
+          sheet: state.sheet,
+          costs: state.costs,
+          designs: slimDesigns,
+          placed: state.placed,
+          zoom: state.zoom
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        console.warn('No se pudo guardar en localStorage:', err);
+      }
+    }
+
+    function loadInitialState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          sheet: { ...DEFAULT_STATE.sheet, ...(parsed.sheet || {}) },
+          costs: { ...DEFAULT_STATE.costs, ...(parsed.costs || {}) },
+          designs: Array.isArray(parsed.designs) ? parsed.designs : [],
+          placed: Array.isArray(parsed.placed) ? parsed.placed : []
+        };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    // Generador de SVG preset para pruebas rápidas de totebags
+    function createPresetDataUrl(type) {
+      const svgs = {
+        frontal: `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="640" viewBox="0 0 520 640">
+          <rect x="24" y="24" width="472" height="592" rx="36" fill="#4f46e5"/>
+          <circle cx="260" cy="270" r="130" fill="#eef2ff" opacity="0.95"/>
+          <text x="260" y="290" font-family="Inter,Arial" font-size="68" font-weight="700" text-anchor="middle" fill="#312e81">TOTE</text>
+          <text x="260" y="510" font-family="Inter,Arial" font-size="44" font-weight="600" text-anchor="middle" fill="#ffffff">EDICIÓN STUDIO</text>
+        </svg>`,
+        pocket: `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+          <rect x="16" y="16" width="208" height="208" rx="104" fill="#0ea5e9"/>
+          <path d="M120 55 L142 105 L195 112 L155 148 L166 200 L120 173 L74 200 L85 148 L45 112 L98 105 Z" fill="#fff"/>
+        </svg>`,
+        banner: `<svg xmlns="http://www.w3.org/2000/svg" width="700" height="180" viewBox="0 0 700 180">
+          <rect x="10" y="10" width="680" height="160" rx="28" fill="#10b981"/>
+          <text x="350" y="108" font-family="Inter,Arial" font-size="56" font-weight="800" text-anchor="middle" fill="#ffffff">HECHO A MANO · DTF</text>
+        </svg>`,
+        badge: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="125" viewBox="0 0 200 125">
+          <rect x="8" y="8" width="184" height="109" rx="22" fill="#f59e0b"/>
+          <text x="100" y="75" font-family="Inter,Arial" font-size="38" font-weight="800" text-anchor="middle" fill="#1e293b">ORIG.</text>
+        </svg>`
+      };
+      const svg = svgs[type] || svgs.frontal;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function ensureImageLoaded(design) {
+      if (imageCache.has(design.id)) return;
+      const src = design.dataUrl || (design.presetType ? createPresetDataUrl(design.presetType) : null);
+      if (!src) return;
+      const img = new Image();
+      img.onload = () => {
+        imageCache.set(design.id, img);
+        const bounds = computeAlphaBounds(img);
+        alphaBoundsCache.set(design.id, bounds);
+        if (!design._userSized && bounds.ratio) {
+          design.aspectRatio = bounds.ratio;
+          design.heightCm = Number((design.widthCm / bounds.ratio).toFixed(1));
+          packGangSheet();
+          updateMetricsAndCosts();
+          renderDesignsList();
+        }
+        renderCanvas();
+      };
+      img.src = src;
+    }
+
+    function addPreset(type) {
+      const configs = {
+        frontal: { name: 'Gráfico Frontal', widthCm: 26, heightCm: 32, qty: 2, color: '#4f46e5' },
+        pocket: { name: 'Logo Bolsillo', widthCm: 12, heightCm: 12, qty: 3, color: '#0ea5e9' },
+        banner: { name: 'Franja Tote', widthCm: 35, heightCm: 9, qty: 2, color: '#10b981' },
+        badge: { name: 'Etiqueta', widthCm: 8, heightCm: 5, qty: 4, color: '#f59e0b' }
+      };
+      const cfg = configs[type];
+      const design = {
+        id: uid(),
+        name: cfg.name,
+        widthCm: cfg.widthCm,
+        heightCm: cfg.heightCm,
+        aspectRatio: cfg.widthCm / cfg.heightCm,
+        qty: cfg.qty,
+        color: cfg.color,
+        presetType: type,
+        dataUrl: createPresetDataUrl(type)
+      };
+      state.designs.push(design);
+      ensureImageLoaded(design);
+      autoPackAndRender();
+      showToast(`Agregado: ${design.name}`, 'success');
+    }
+
+    // Subida de archivos PNG/JPG/SVG
+    els.designUpload.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      for (const file of files) {
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+          const imgObj = await new Promise((resolve) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = () => resolve(null);
+            im.src = dataUrl;
+          });
+          const bounds = imgObj ? computeAlphaBounds(imgObj) : { sx: 0, sy: 0, sw: 300, sh: 300, nw: 300, nh: 300, ratio: 1 };
+          const ratio = bounds.ratio || 1;
+          const defaultW = Math.min(28, state.sheet.widthCm - state.sheet.marginCm * 2);
+          const defaultH = Number((defaultW / ratio).toFixed(1));
+          const design = {
+            id: uid(),
+            name: file.name.replace(/\.[^.]+$/, ''),
+            widthCm: Number(defaultW.toFixed(1)),
+            heightCm: Math.max(1, defaultH),
+            aspectRatio: ratio,
+            qty: 1,
+            color: '#6366f1',
+            presetType: null,
+            _userSized: false,
+            dataUrl
+          };
+          if (imgObj) {
+            imageCache.set(design.id, imgObj);
+            alphaBoundsCache.set(design.id, bounds);
+          }
+          state.designs.push(design);
+          ensureImageLoaded(design);
+        } catch {
+          showToast(`No se pudo leer ${file.name}`, 'error');
+        }
+      }
+      e.target.value = '';
+      autoPackAndRender();
+      showToast(`${files.length} diseño(s) cargado(s)`, 'success');
+    });
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function getImageDimensions(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ width: img.naturalWidth || 300, height: img.naturalHeight || 300 });
+        img.onerror = () => resolve({ width: 300, height: 300 });
+        img.src = src;
+      });
+    }
+
+    /**
+     * Algoritmo de acomodo 2D (Shelf + rotación opcional 0°/90°)
+     * Ordena piezas por área/lado mayor descendente para maximizar densidad.
+     */
+    function packGangSheet() {
+      const { widthCm, heightCm, gapCm, marginCm, allowRotation } = state.sheet;
+      const usableW = Math.max(1, widthCm - marginCm * 2);
+      const usableH = Math.max(1, heightCm - marginCm * 2);
+
+      // Expandir copias
+      const items = [];
+      for (const d of state.designs) {
+        const qty = Math.max(0, parseInt(d.qty, 10) || 0);
+        for (let i = 0; i < qty; i++) {
+          items.push({
+            designId: d.id,
+            name: d.name,
+            w: Math.max(0.5, Number(d.widthCm) || 1),
+            h: Math.max(0.5, Number(d.heightCm) || 1),
+            copyIndex: i + 1
+          });
+        }
+      }
+
+      // Ordenar por área descendente y lado mayor para que los huecos superiores se llenen primero
+      items.sort((a, b) =>
+        (b.w * b.h) - (a.w * a.h) ||
+        Math.max(b.w, b.h) - Math.max(a.w, a.h) ||
+        b.h - a.h ||
+        b.w - a.w
+      );
+
+      const placed = [];
+      let unplacedCount = 0;
+
+      // Muestreo de candidatos (x, y) en bordes de piezas ya colocadas + origen para rellenar huecos libres
+      const xCandidates = new Set([marginCm]);
+      const yCandidates = new Set([marginCm]);
+
+      function hasCollision(x, y, w, h) {
+        if (x < marginCm - 1e-6 || y < marginCm - 1e-6) return true;
+        if (x + w > marginCm + usableW + 1e-6 || y + h > marginCm + usableH + 1e-6) return true;
+        for (let i = 0; i < placed.length; i++) {
+          const p = placed[i];
+          if (
+            x < p.x + p.w + gapCm - 1e-6 &&
+            x + w + gapCm > p.x + 1e-6 &&
+            y < p.y + p.h + gapCm - 1e-6 &&
+            y + h + gapCm > p.y + 1e-6
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      for (const item of items) {
+        const candidates = [{ w: item.w, h: item.h, rotated: false }];
+        if (allowRotation && Math.abs(item.w - item.h) > 0.01) {
+          candidates.push({ w: item.h, h: item.w, rotated: true });
+        }
+
+        let best = null;
+        const ys = Array.from(yCandidates).sort((a, b) => a - b);
+        const xs = Array.from(xCandidates).sort((a, b) => a - b);
+
+        for (const cand of candidates) {
+          if (cand.w > usableW + 1e-6 || cand.h > usableH + 1e-6) continue;
+          for (const y of ys) {
+            if (y + cand.h > marginCm + usableH + 1e-6) break;
+            for (const x of xs) {
+              if (x + cand.w > marginCm + usableW + 1e-6) break;
+              if (hasCollision(x, y, cand.w, cand.h)) continue;
+
+              // Priorizar Y más alta (arriba), luego X más a la izquierda, luego menor contacto/desperdicio
+              const bottom = y + cand.h;
+              const score = bottom * 10000 + y * 500 + x * 10 + (cand.rotated ? 2 : 0);
+              if (!best || score < best.score) {
+                best = { x, y, w: cand.w, h: cand.h, rotated: cand.rotated, score };
+              }
+            }
+          }
+        }
+
+        if (!best) {
+          unplacedCount++;
+          continue;
+        }
+
+        placed.push({
+          placementId: uid(),
+          designId: item.designId,
+          name: item.name,
+          x: best.x,
+          y: best.y,
+          w: best.w,
+          h: best.h,
+          rotated: best.rotated
+        });
+
+        xCandidates.add(Number((best.x + best.w + gapCm).toFixed(4)));
+        yCandidates.add(Number((best.y + best.h + gapCm).toFixed(4)));
+      }
+
+      state.placed = placed;
+      state.unplacedCount = unplacedCount;
+      state.totalRequested = items.length;
+      if (!placed.some(p => p.placementId === state.selectedPlacementId)) {
+        state.selectedPlacementId = null;
+      }
+    }
+
+    function autoPackAndRender() {
+      packGangSheet();
+      updateMetricsAndCosts();
+      renderDesignsList();
+      renderCanvas();
+      updateSelectionToolbar();
+      saveState();
+    }
+
+    function updateMetricsAndCosts() {
+      const { widthCm, heightCm, marginCm } = state.sheet;
+      const usableW = Math.max(1, widthCm - marginCm * 2);
+      const usableH = Math.max(1, heightCm - marginCm * 2);
+
+      let maxBottom = marginCm;
+      let usedArea = 0;
+      for (const p of state.placed) {
+        maxBottom = Math.max(maxBottom, p.y + p.h);
+        usedArea += p.w * p.h;
+      }
+
+      const usedHeight = state.placed.length ? Math.min(heightCm, maxBottom + marginCm) : 0;
+      const totalArea = widthCm * heightCm;
+      const efficiency = totalArea > 0 ? (usedArea / totalArea) * 100 : 0;
+
+      const totalRequested = state.totalRequested ?? state.designs.reduce((acc, d) => acc + (parseInt(d.qty, 10) || 0), 0);
+      const placedCount = state.placed.length;
+      const unplacedCount = state.unplacedCount ?? Math.max(0, totalRequested - placedCount);
+
+      els.metricEfficiency.textContent = `${efficiency.toFixed(1)}%`;
+      els.metricUsedHeight.textContent = `${usedHeight.toFixed(1)} cm`;
+      els.metricPlaced.textContent = `${placedCount} / ${totalRequested}`;
+      els.metricUnplaced.textContent = `${unplacedCount}`;
+
+      // Calcular desglose de piezas sin acomodar por diseño
+      const placedByDesign = new Map();
+      for (const p of state.placed) {
+        placedByDesign.set(p.designId, (placedByDesign.get(p.designId) || 0) + 1);
+      }
+      const unplacedItems = [];
+      for (const d of state.designs) {
+        const req = Math.max(0, parseInt(d.qty, 10) || 0);
+        const pl = placedByDesign.get(d.id) || 0;
+        const missing = Math.max(0, req - pl);
+        if (missing > 0) {
+          unplacedItems.push({ design: d, missing, req, pl });
+        }
+      }
+      state.unplacedBreakdown = unplacedItems;
+
+      const breakdownPanel = document.getElementById('unplacedBreakdownPanel');
+      const breakdownList = document.getElementById('unplacedBreakdownList');
+
+      if (unplacedCount > 0) {
+        els.overflowAlert.classList.remove('hidden');
+        els.overflowText.textContent = `Quedaron ${unplacedCount} pieza(s) sin acomodar en ${widthCm}×${heightCm} cm.`;
+        if (breakdownList) {
+          breakdownList.innerHTML = unplacedItems.map(({ design, missing, req, pl }) => `
+            <button type="button" data-focus-design="${design.id}" class="text-left rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 px-3 py-2 transition">
+              <div class="font-semibold text-slate-900 dark:text-slate-100 truncate">${escapeHtml(design.name)}</div>
+              <div class="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                Faltan <strong>${missing}</strong> de ${req} (${pl} acomodadas) · ${design.heightCm}×${design.widthCm} cm
+              </div>
+            </button>
+          `).join('');
+        }
+      } else {
+        els.overflowAlert.classList.add('hidden');
+        if (breakdownPanel) breakdownPanel.classList.add('hidden');
+      }
+
+      // Costo aproximado de stickers según costo de tiraje ingresado y área impresa
+      const tirajeCost = Math.max(0, Number(state.costs.sheetPrice100cm) || 0);
+      const basis = document.getElementById('costBasisSelect')?.value || 'area';
+      const costPerCm2 = totalArea > 0 ? tirajeCost / totalArea : 0;
+      const areaShare = totalArea > 0 ? usedArea / totalArea : 0;
+      const approxAreaCost = tirajeCost * areaShare;
+      const perUnit = placedCount > 0
+        ? (basis === 'equal' ? tirajeCost / placedCount : approxAreaCost / placedCount)
+        : 0;
+
+      els.costDtf.textContent = `${usedArea.toFixed(1)} cm²`;
+      els.costBags.textContent = `$${costPerCm2.toFixed(4)}`;
+      els.costTotal.textContent = `$${tirajeCost.toFixed(2)}`;
+      els.costPerUnit.textContent = `$${perUnit.toFixed(2)} / pza`;
+    }
+
+    function renderDesignsList() {
+      els.designCountBadge.textContent = String(state.designs.length);
+      if (!state.designs.length) {
+        els.designsList.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+            Sube un diseño o usa los presets para armar tu plancha.
+          </div>
+        `;
+        return;
+      }
+
+      els.designsList.innerHTML = state.designs.map(d => {
+        const placedForDesign = state.placed.filter(p => p.designId === d.id).length;
+        const thumbSrc = d.dataUrl || (d.presetType ? createPresetDataUrl(d.presetType) : '');
+        return `
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2" data-design-id="${d.id}">
+            <div class="flex items-center gap-2.5">
+              <div class="w-11 h-11 rounded-lg checkerboard border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+                ${thumbSrc ? `<img src="${thumbSrc}" alt="${escapeHtml(d.name)}" class="max-w-full max-h-full object-contain" />` : ''}
+              </div>
+              <div class="min-w-0 flex-1">
+                <input type="text" value="${escapeHtml(d.name)}" data-field="name"
+                  class="w-full bg-transparent font-medium text-xs focus:bg-white dark:focus:bg-slate-900 rounded px-1 py-0.5 border border-transparent focus:border-brand-500 outline-none" />
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                  Acomodadas: <span data-role="placed-count" class="font-semibold">${placedForDesign} / ${d.qty}</span>
+                </p>
+              </div>
+              <button data-action="delete" title="Eliminar" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-xs font-bold">
+                ×
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-500">Alto cm</label>
+                <input type="number" step="0.5" min="1" value="${d.heightCm}" data-field="heightCm"
+                  class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-500">Ancho cm</label>
+                <input type="number" step="0.5" min="1" value="${d.widthCm}" data-field="widthCm"
+                  class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-500">Copias</label>
+                <input type="number" min="0" max="200" value="${d.qty}" data-field="qty"
+                  class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function refreshDesignCountsInDom() {
+      for (const card of els.designsList.querySelectorAll('[data-design-id]')) {
+        const dId = card.dataset.designId;
+        const d = state.designs.find(item => item.id === dId);
+        if (!d) continue;
+        const placedForDesign = state.placed.filter(p => p.designId === dId).length;
+        const countEl = card.querySelector('[data-role="placed-count"]');
+        if (countEl) countEl.textContent = `${placedForDesign} / ${d.qty}`;
+      }
+    }
+
+    function commitDesignField(card, input) {
+      const design = state.designs.find(d => d.id === card.dataset.designId);
+      if (!design) return;
+      const field = input.dataset.field;
+
+      if (field === 'name') {
+        design.name = input.value;
+        state.placed.forEach(p => { if (p.designId === design.id) p.name = design.name; });
+        renderCanvas();
+        saveState();
+        return;
+      }
+
+      const raw = input.value.trim();
+      if (raw === '') {
+        // Restaurar último valor válido si quedó vacío al salir
+        if (field === 'widthCm') input.value = String(design.widthCm);
+        if (field === 'heightCm') input.value = String(design.heightCm);
+        if (field === 'qty') input.value = String(design.qty);
+        return;
+      }
+
+      if (field === 'widthCm') {
+        const val = Math.max(0.5, Number(raw) || design.widthCm);
+        design.widthCm = val; design._userSized = true;
+        design.heightCm = Number((val / (design.aspectRatio || 1)).toFixed(1));
+        const hInput = card.querySelector('[data-field="heightCm"]');
+        if (hInput && document.activeElement !== hInput) hInput.value = String(design.heightCm);
+      } else if (field === 'heightCm') {
+        const val = Math.max(0.5, Number(raw) || design.heightCm);
+        design.heightCm = val; design._userSized = true;
+        design.widthCm = Number((val * (design.aspectRatio || 1)).toFixed(1));
+        const wInput = card.querySelector('[data-field="widthCm"]');
+        if (wInput && document.activeElement !== wInput) wInput.value = String(design.widthCm);
+      } else if (field === 'qty') {
+        design.qty = Math.max(0, parseInt(raw, 10) || 0);
+        input.value = String(design.qty);
+      }
+
+      packGangSheet();
+      updateMetricsAndCosts();
+      refreshDesignCountsInDom();
+      renderCanvas();
+      updateSelectionToolbar();
+      saveState();
+    }
+
+    // Solo actualizar nombre en 'input'; medidas y copias se aplican al pulsar Enter o salir (blur/change)
+    els.designsList.addEventListener('input', (e) => {
+      const card = e.target.closest('[data-design-id]');
+      if (!card || e.target.dataset.field !== 'name') return;
+      const design = state.designs.find(d => d.id === card.dataset.designId);
+      if (!design) return;
+      design.name = e.target.value;
+      state.placed.forEach(p => { if (p.designId === design.id) p.name = design.name; });
+      renderCanvas();
+      saveState();
+    });
+
+    els.designsList.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const card = e.target.closest('[data-design-id]');
+      if (!card || !e.target.dataset.field) return;
+      e.preventDefault();
+      commitDesignField(card, e.target);
+      e.target.blur();
+    });
+
+    els.designsList.addEventListener('change', (e) => {
+      const card = e.target.closest('[data-design-id]');
+      if (!card || !e.target.dataset.field) return;
+      commitDesignField(card, e.target);
+    });
+
+    els.designsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="delete"]');
+      if (!btn) return;
+      const card = e.target.closest('[data-design-id]');
+      if (!card) return;
+      state.designs = state.designs.filter(d => d.id !== card.dataset.designId);
+      autoPackAndRender();
+      showToast('Diseño eliminado', 'info');
+    });
+
+    // Escala base de visualización (px por cm)
+    function getPixelsPerCm() {
+      const baseScale = 6.2; // 58 cm ≈ 360px base, escalable con zoom
+      return baseScale * state.zoom;
+    }
+
+    function renderCanvas() {
+      const { widthCm, heightCm, marginCm, showGuides, showGrid } = state.sheet;
+      const scale = getPixelsPerCm();
+      const pxW = Math.round(widthCm * scale);
+      const pxH = Math.round(heightCm * scale);
+
+      els.canvas.width = pxW;
+      els.canvas.height = pxH;
+      els.canvas.style.width = `${pxW}px`;
+      els.canvas.style.height = `${pxH}px`;
+
+      const ctx = els.canvas.getContext('2d');
+      ctx.clearRect(0, 0, pxW, pxH);
+
+      // Fondo blanco de película DTF
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.fillRect(0, 0, pxW, pxH);
+
+      // Cuadrícula cada 5 cm y marcas cada 1 cm
+      if (showGrid) {
+        ctx.save();
+        for (let cm = 1; cm < widthCm; cm++) {
+          const x = cm * scale;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, pxH);
+          ctx.strokeStyle = cm % 5 === 0 ? 'rgba(99, 102, 241, 0.22)' : 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = cm % 5 === 0 ? 1 : 0.6;
+          ctx.stroke();
+        }
+        for (let cm = 1; cm < heightCm; cm++) {
+          const y = cm * scale;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(pxW, y);
+          ctx.strokeStyle = cm % 5 === 0 ? 'rgba(99, 102, 241, 0.22)' : 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = cm % 5 === 0 ? 1 : 0.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Margen de seguridad
+      if (showGuides && marginCm > 0) {
+        const m = marginCm * scale;
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(m, m, pxW - m * 2, pxH - m * 2);
+        ctx.restore();
+      }
+
+      // Piezas colocadas
+      for (const p of state.placed) {
+        const x = p.x * scale;
+        const y = p.y * scale;
+        const w = p.w * scale;
+        const h = p.h * scale;
+        const design = state.designs.find(d => d.id === p.designId);
+        const img = design ? imageCache.get(design.id) : null;
+
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        if (p.rotated) ctx.rotate(Math.PI / 2);
+
+        const drawW = p.rotated ? h : w;
+        const drawH = p.rotated ? w : h;
+
+        if (img) {
+          const b = alphaBoundsCache.get(design.id) || computeAlphaBounds(img);
+          alphaBoundsCache.set(design.id, b);
+          ctx.drawImage(img, b.sx, b.sy, b.sw, b.sh, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else {
+          ctx.fillStyle = (design && design.color) || '#6366f1';
+          ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+        }
+        ctx.restore();
+
+        // Guía de corte
+        const isSelected = p.placementId === state.selectedPlacementId;
+        if (showGuides || isSelected) {
+          ctx.save();
+          ctx.strokeStyle = isSelected ? '#4f46e5' : 'rgba(15, 23, 42, 0.35)';
+          ctx.lineWidth = isSelected ? 2.5 : 1;
+          ctx.strokeRect(x, y, w, h);
+
+          if (isSelected) {
+            ctx.fillStyle = 'rgba(79, 70, 229, 0.12)';
+            ctx.fillRect(x, y, w, h);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // Interacción: selección y arrastre manual
+    function getCanvasCmCoords(e) {
+      const rect = els.canvas.getBoundingClientRect();
+      const scale = getPixelsPerCm();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) / scale,
+        y: (clientY - rect.top) / scale
+      };
+    }
+
+    function hitTestPlacement(cmX, cmY) {
+      for (let i = state.placed.length - 1; i >= 0; i--) {
+        const p = state.placed[i];
+        if (cmX >= p.x && cmX <= p.x + p.w && cmY >= p.y && cmY <= p.y + p.h) {
+          return p;
+        }
+      }
+      return null;
+    }
+
+    function onPointerDown(e) {
+      const pos = getCanvasCmCoords(e);
+      const hit = hitTestPlacement(pos.x, pos.y);
+      if (hit) {
+        state.selectedPlacementId = hit.placementId;
+        dragState = {
+          placementId: hit.placementId,
+          offsetX: pos.x - hit.x,
+          offsetY: pos.y - hit.y
+        };
+        els.canvas.style.cursor = 'grabbing';
+      } else {
+        state.selectedPlacementId = null;
+        dragState = null;
+      }
+      updateSelectionToolbar();
+      renderCanvas();
+    }
+
+    function onPointerMove(e) {
+      if (!dragState) return;
+      if (e.touches) e.preventDefault();
+      const pos = getCanvasCmCoords(e);
+      const p = state.placed.find(item => item.placementId === dragState.placementId);
+      if (!p) return;
+
+      const maxX = Math.max(0, state.sheet.widthCm - p.w);
+      const maxY = Math.max(0, state.sheet.heightCm - p.h);
+      p.x = Math.min(maxX, Math.max(0, pos.x - dragState.offsetX));
+      p.y = Math.min(maxY, Math.max(0, pos.y - dragState.offsetY));
+      renderCanvas();
+    }
+
+    function onPointerUp() {
+      if (dragState) {
+        dragState = null;
+        els.canvas.style.cursor = 'grab';
+        updateMetricsAndCosts();
+        saveState();
+      }
+    }
+
+    els.canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    els.canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    function updateSelectionToolbar() {
+      const p = state.placed.find(item => item.placementId === state.selectedPlacementId);
+      const hasSel = Boolean(p);
+      [
+        els.btnRotateSelected,
+        els.btnNudgeLeft,
+        els.btnNudgeUp,
+        els.btnNudgeDown,
+        els.btnNudgeRight
+      ].forEach(btn => { btn.disabled = !hasSel; });
+
+      if (!p) {
+        els.selectedInfo.textContent = 'Ninguna pieza seleccionada';
+        return;
+      }
+      els.selectedInfo.textContent = `${p.name} · ${p.w.toFixed(1)}×${p.h.toFixed(1)} cm ${p.rotated ? '(90°)' : '(0°)'}`;
+    }
+
+    function nudgeSelected(dx, dy) {
+      const p = state.placed.find(item => item.placementId === state.selectedPlacementId);
+      if (!p) return;
+      p.x = Math.min(Math.max(0, state.sheet.widthCm - p.w), Math.max(0, p.x + dx));
+      p.y = Math.min(Math.max(0, state.sheet.heightCm - p.h), Math.max(0, p.y + dy));
+      updateMetricsAndCosts();
+      updateSelectionToolbar();
+      renderCanvas();
+      saveState();
+    }
+
+    els.btnRotateSelected.addEventListener('click', () => {
+      const p = state.placed.find(item => item.placementId === state.selectedPlacementId);
+      if (!p) return;
+      const oldW = p.w;
+      p.w = p.h;
+      p.h = oldW;
+      p.rotated = !p.rotated;
+      p.x = Math.min(Math.max(0, state.sheet.widthCm - p.w), p.x);
+      p.y = Math.min(Math.max(0, state.sheet.heightCm - p.h), p.y);
+      updateMetricsAndCosts();
+      updateSelectionToolbar();
+      renderCanvas();
+      saveState();
+    });
+
+    els.btnNudgeLeft.addEventListener('click', () => nudgeSelected(-0.5, 0));
+    els.btnNudgeRight.addEventListener('click', () => nudgeSelected(0.5, 0));
+    els.btnNudgeUp.addEventListener('click', () => nudgeSelected(0, -0.5));
+    els.btnNudgeDown.addEventListener('click', () => nudgeSelected(0, 0.5));
+
+    window.addEventListener('keydown', (e) => {
+      if (!state.selectedPlacementId) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      const step = e.shiftKey ? 2 : 0.5;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeSelected(-step, 0); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); nudgeSelected(step, 0); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); nudgeSelected(0, -step); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); nudgeSelected(0, step); }
+    });
+
+    // Zoom
+    function setZoom(z) {
+      state.zoom = Math.min(8, Math.max(0.5, Number(z.toFixed(2))));
+      els.zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+      renderCanvas();
+      saveState();
+    }
+    els.btnZoomIn.addEventListener('click', () => setZoom(state.zoom + 0.15));
+    els.btnZoomOut.addEventListener('click', () => setZoom(state.zoom - 0.15));
+
+    // Exportar PNG de alta resolución según DPI seleccionado (sin guías ni cuadrícula)
+    els.btnExportPng.addEventListener('click', () => {
+      if (!state.placed.length) {
+        showToast('No hay piezas acomodadas para exportar', 'warn');
+        return;
+      }
+      const dpi = parseInt(state.sheet.dpi, 10) || 150;
+      const pxPerCm = dpi / 2.54;
+      const outW = Math.round(state.sheet.widthCm * pxPerCm);
+      const outH = Math.round(state.sheet.heightCm * pxPerCm);
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = outW;
+      exportCanvas.height = outH;
+      const ctx = exportCanvas.getContext('2d');
+
+      for (const p of state.placed) {
+        const x = p.x * pxPerCm;
+        const y = p.y * pxPerCm;
+        const w = p.w * pxPerCm;
+        const h = p.h * pxPerCm;
+        const design = state.designs.find(d => d.id === p.designId);
+        const img = design ? imageCache.get(design.id) : null;
+
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        if (p.rotated) ctx.rotate(Math.PI / 2);
+        const drawW = p.rotated ? h : w;
+        const drawH = p.rotated ? w : h;
+
+        if (img) {
+          const b = alphaBoundsCache.get(design.id) || computeAlphaBounds(img);
+          alphaBoundsCache.set(design.id, b);
+          ctx.drawImage(img, b.sx, b.sy, b.sw, b.sh, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else {
+          ctx.fillStyle = (design && design.color) || '#6366f1';
+          ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+        }
+        ctx.restore();
+      }
+
+      const link = document.createElement('a');
+      link.download = `gang-sheet-dtf-${state.sheet.widthCm}x${state.sheet.heightCm}cm-${dpi}dpi.png`;
+      link.href = exportCanvas.toDataURL('image/png');
+      link.click();
+      showToast(`Exportado PNG a ${dpi} DPI`, 'success');
+    });
+
+    // Guardar / Cargar JSON (listo para API en hosting)
+    els.btnSaveJson.addEventListener('click', () => {
+      const dataStr = JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        sheet: state.sheet,
+        costs: state.costs,
+        designs: state.designs,
+        placed: state.placed
+      }, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `proyecto-dtf-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Proyecto JSON descargado', 'success');
+    });
+
+    els.inputLoadJson.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.designs)) throw new Error('Formato inválido');
+        state.sheet = { ...DEFAULT_STATE.sheet, ...(data.sheet || {}) };
+        state.costs = { ...DEFAULT_STATE.costs, ...(data.costs || {}) };
+        state.designs = data.designs;
+        state.placed = Array.isArray(data.placed) ? data.placed : [];
+        imageCache.clear();
+        state.designs.forEach(ensureImageLoaded);
+        syncInputsFromState();
+        updateMetricsAndCosts();
+        renderDesignsList();
+        renderCanvas();
+        saveState();
+        showToast('Proyecto JSON cargado', 'success');
+      } catch {
+        showToast('Archivo JSON inválido', 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Controles de configuración
+    function syncInputsFromState() {
+      els.sheetWidth.value = state.sheet.widthCm;
+      els.sheetHeight.value = state.sheet.heightCm;
+      els.gapCm.value = state.sheet.gapCm;
+      els.marginCm.value = state.sheet.marginCm;
+      els.dpiSelect.value = String(state.sheet.dpi);
+      els.allowRotation.checked = Boolean(state.sheet.allowRotation);
+      els.showGuides.checked = Boolean(state.sheet.showGuides);
+      els.showGrid.checked = Boolean(state.sheet.showGrid);
+      els.sheetPrice.value = state.costs.sheetPrice100cm;
+      els.bagPrice.value = state.costs.bagUnitPrice;
+      els.zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    [els.sheetWidth, els.sheetHeight, els.gapCm, els.marginCm].forEach(input => {
+      input.addEventListener('change', () => {
+        state.sheet.widthCm = Math.max(10, Number(els.sheetWidth.value) || 58);
+        state.sheet.heightCm = Math.max(10, Number(els.sheetHeight.value) || 100);
+        state.sheet.gapCm = Math.max(0, Number(els.gapCm.value) || 0);
+        state.sheet.marginCm = Math.max(0, Number(els.marginCm.value) || 0);
+        autoPackAndRender();
+      });
+    });
+
+    els.dpiSelect.addEventListener('change', () => {
+      state.sheet.dpi = parseInt(els.dpiSelect.value, 10) || 150;
+      saveState();
+    });
+
+    els.allowRotation.addEventListener('change', () => {
+      state.sheet.allowRotation = els.allowRotation.checked;
+      autoPackAndRender();
+    });
+
+    els.showGuides.addEventListener('change', () => {
+      state.sheet.showGuides = els.showGuides.checked;
+      renderCanvas();
+      saveState();
+    });
+
+    els.showGrid.addEventListener('change', () => {
+      state.sheet.showGrid = els.showGrid.checked;
+      renderCanvas();
+      saveState();
+    });
+
+    [els.sheetPrice, els.bagPrice].forEach(input => {
+      input.addEventListener('input', () => {
+        state.costs.sheetPrice100cm = Math.max(0, Number(els.sheetPrice.value) || 0);
+        state.costs.bagUnitPrice = Math.max(0, Number(els.bagPrice.value) || 0);
+        updateMetricsAndCosts();
+        saveState();
+      });
+    });
+
+    els.btnPack.addEventListener('click', () => {
+      autoPackAndRender();
+      showToast('Acomodo recalculado', 'info');
+    });
+
+    els.btnExtendSheet.addEventListener('click', () => {
+      state.sheet.heightCm += 25;
+      els.sheetHeight.value = state.sheet.heightCm;
+      autoPackAndRender();
+      showToast(`Largo actualizado a ${state.sheet.heightCm} cm`, 'info');
+    });
+
+    els.btnReset.addEventListener('click', () => {
+      state = structuredClone(DEFAULT_STATE);
+      imageCache.clear();
+      localStorage.removeItem(STORAGE_KEY);
+      syncInputsFromState();
+      autoPackAndRender();
+      showToast('Lienzo limpiado', 'info');
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => addPreset(btn.dataset.preset));
+    });
+
+    // Inicialización
+    syncInputsFromState();
+    state.designs.forEach(ensureImageLoaded);
+    if (!state.designs.length) {
+      addPreset('frontal');
+      addPreset('pocket');
+      addPreset('badge');
+    } else {
+      autoPackAndRender();
+    }
+  
+    // === CAPA DE DIMENSIONES AL SELECCIONAR PIEZA + BUSCADOR DE MEJOR ACOMODO (v6) ===
+    const dimEls = {
+      layer: document.getElementById('selectedDimLayer'),
+      title: document.getElementById('dimLayerTitle'),
+      height: document.getElementById('dimLayerHeight'),
+      width: document.getElementById('dimLayerWidth'),
+      qty: document.getElementById('dimLayerQty'),
+      lockRatio: document.getElementById('dimLayerLockRatio'),
+      btnApply: document.getElementById('btnApplyDimLayer'),
+      btnOptimize: document.getElementById('btnOptimizeBestLayout')
+    };
+
+    let activeDimDesignId = null;
+
+    function syncDimLayer() {
+      const p = state.placed.find(item => item.placementId === state.selectedPlacementId);
+      if (!p) {
+        activeDimDesignId = null;
+        dimEls.layer.classList.add('hidden');
+        return;
+      }
+      const d = state.designs.find(item => item.id === p.designId);
+      if (!d) {
+        activeDimDesignId = null;
+        dimEls.layer.classList.add('hidden');
+        return;
+      }
+      activeDimDesignId = d.id;
+      dimEls.layer.classList.remove('hidden');
+      dimEls.title.textContent = `${d.name} · Pieza ${p.w.toFixed(1)}×${p.h.toFixed(1)} cm`;
+      if (document.activeElement !== dimEls.height) dimEls.height.value = String(d.heightCm);
+      if (document.activeElement !== dimEls.width) dimEls.width.value = String(d.widthCm);
+      if (document.activeElement !== dimEls.qty) dimEls.qty.value = String(d.qty);
+    }
+
+    dimEls.height.addEventListener('input', () => {
+      if (!dimEls.lockRatio.checked || !activeDimDesignId) return;
+      const d = state.designs.find(item => item.id === activeDimDesignId);
+      const h = Number(dimEls.height.value);
+      if (d && h > 0 && d.aspectRatio) {
+        dimEls.width.value = String(Number((h * d.aspectRatio).toFixed(1)));
+      }
+    });
+
+    dimEls.width.addEventListener('input', () => {
+      if (!dimEls.lockRatio.checked || !activeDimDesignId) return;
+      const d = state.designs.find(item => item.id === activeDimDesignId);
+      const w = Number(dimEls.width.value);
+      if (d && w > 0 && d.aspectRatio) {
+        dimEls.height.value = String(Number((w / d.aspectRatio).toFixed(1)));
+      }
+    });
+
+    function applyDimLayerChanges() {
+      if (!activeDimDesignId) return;
+      const d = state.designs.find(item => item.id === activeDimDesignId);
+      if (!d) return;
+      const h = Math.max(0.5, Number(dimEls.height.value) || d.heightCm);
+      const w = Math.max(0.5, Number(dimEls.width.value) || d.widthCm);
+      const q = Math.max(0, parseInt(dimEls.qty.value, 10) || 0);
+      d.heightCm = h;
+      d.widthCm = w;
+      d.aspectRatio = w / h;
+      d._userSized = true;
+      d.qty = q;
+      autoPackAndRender();
+      showToast(`Dimensiones aplicadas a ${d.name}`, 'success');
+    }
+
+    dimEls.btnApply.addEventListener('click', applyDimLayerChanges);
+    [dimEls.height, dimEls.width, dimEls.qty].forEach(inp => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyDimLayerChanges();
+          inp.blur();
+        }
+      });
+    });
+
+    const _origUpdateSelToolbar = updateSelectionToolbar;
+    updateSelectionToolbar = function() {
+      _origUpdateSelToolbar();
+      syncDimLayer();
+    };
+
+    function runPackWithStrategy(sortMode, rotMode) {
+      const { widthCm, heightCm, gapCm, marginCm } = state.sheet;
+      const usableW = Math.max(1, widthCm - marginCm * 2);
+      const usableH = Math.max(1, heightCm - marginCm * 2);
+
+      const items = [];
+      for (const d of state.designs) {
+        const qty = Math.max(0, parseInt(d.qty, 10) || 0);
+        for (let i = 0; i < qty; i++) {
+          items.push({
+            designId: d.id,
+            name: d.name,
+            w: Math.max(0.5, Number(d.widthCm) || 1),
+            h: Math.max(0.5, Number(d.heightCm) || 1),
+            copyIndex: i + 1
+          });
+        }
+      }
+
+      if (sortMode === 'area') {
+        items.sort((a, b) => (b.w * b.h) - (a.w * a.h) || Math.max(b.w, b.h) - Math.max(a.w, a.h));
+      } else if (sortMode === 'maxSide') {
+        items.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h) - (a.w * a.h));
+      } else if (sortMode === 'height') {
+        items.sort((a, b) => b.h - a.h || b.w - a.w);
+      } else {
+        items.sort((a, b) => b.w - a.w || b.h - a.h);
+      }
+
+      const placed = [];
+      let unplacedCount = 0;
+      const xCandidates = new Set([marginCm]);
+      const yCandidates = new Set([marginCm]);
+
+      function hasCollision(x, y, w, h) {
+        if (x < marginCm - 1e-6 || y < marginCm - 1e-6) return true;
+        if (x + w > marginCm + usableW + 1e-6 || y + h > marginCm + usableH + 1e-6) return true;
+        for (let i = 0; i < placed.length; i++) {
+          const p = placed[i];
+          if (
+            x < p.x + p.w + gapCm - 1e-6 &&
+            x + w + gapCm > p.x + 1e-6 &&
+            y < p.y + p.h + gapCm - 1e-6 &&
+            y + h + gapCm > p.y + 1e-6
+          ) return true;
+        }
+        return false;
+      }
+
+      for (const item of items) {
+        const candidates = [];
+        if (rotMode === 'none') {
+          candidates.push({ w: item.w, h: item.h, rotated: false });
+        } else if (rotMode === 'portrait') {
+          const r = item.h >= item.w;
+          candidates.push({ w: r ? item.w : item.h, h: r ? item.h : item.w, rotated: !r });
+          candidates.push({ w: r ? item.h : item.w, h: r ? item.w : item.h, rotated: r });
+        } else {
+          candidates.push({ w: item.w, h: item.h, rotated: false });
+          if (Math.abs(item.w - item.h) > 0.01) candidates.push({ w: item.h, h: item.w, rotated: true });
+        }
+
+        let best = null;
+        const ys = Array.from(yCandidates).sort((a, b) => a - b);
+        const xs = Array.from(xCandidates).sort((a, b) => a - b);
+
+        for (const cand of candidates) {
+          if (cand.w > usableW + 1e-6 || cand.h > usableH + 1e-6) continue;
+          for (const y of ys) {
+            if (y + cand.h > marginCm + usableH + 1e-6) break;
+            for (const x of xs) {
+              if (x + cand.w > marginCm + usableW + 1e-6) break;
+              if (hasCollision(x, y, cand.w, cand.h)) continue;
+              const bottom = y + cand.h;
+              const score = bottom * 10000 + y * 500 + x * 10 + (cand.rotated ? 2 : 0);
+              if (!best || score < best.score) {
+                best = { x, y, w: cand.w, h: cand.h, rotated: cand.rotated, score };
+              }
+            }
+          }
+        }
+
+        if (!best) { unplacedCount++; continue; }
+        placed.push({
+          placementId: uid(),
+          designId: item.designId,
+          name: item.name,
+          x: best.x,
+          y: best.y,
+          w: best.w,
+          h: best.h,
+          rotated: best.rotated
+        });
+        xCandidates.add(Number((best.x + best.w + gapCm).toFixed(4)));
+        yCandidates.add(Number((best.y + best.h + gapCm).toFixed(4)));
+      }
+
+      let maxBottom = marginCm;
+      let usedArea = 0;
+      for (const p of placed) {
+        maxBottom = Math.max(maxBottom, p.y + p.h);
+        usedArea += p.w * p.h;
+      }
+      const usedHeight = placed.length ? Math.min(heightCm, maxBottom + marginCm) : 0;
+      return { placed, unplacedCount, totalRequested: items.length, usedHeight, usedArea };
+    }
+
+    dimEls.btnOptimize.addEventListener('click', () => {
+      if (!state.designs.length) {
+        showToast('Agrega diseños antes de optimizar', 'warn');
+        return;
+      }
+      const strategies = [
+        ['area', 'auto'],
+        ['maxSide', 'auto'],
+        ['height', 'auto'],
+        ['width', 'auto'],
+        ['area', 'portrait'],
+        ['maxSide', 'portrait'],
+        ['area', 'none']
+      ];
+      let bestResult = null;
+      let bestLabel = '';
+
+      for (const [sortMode, rotMode] of strategies) {
+        const res = runPackWithStrategy(sortMode, rotMode);
+        if (!bestResult) {
+          bestResult = res;
+          bestLabel = `${sortMode}/${rotMode}`;
+          continue;
+        }
+        // Priorizar menos piezas sin acomodar, luego menor largo usado, luego mayor área
+        const better =
+          res.unplacedCount < bestResult.unplacedCount ||
+          (res.unplacedCount === bestResult.unplacedCount && res.usedHeight < bestResult.usedHeight - 0.05) ||
+          (res.unplacedCount === bestResult.unplacedCount && Math.abs(res.usedHeight - bestResult.usedHeight) <= 0.05 && res.usedArea > bestResult.usedArea);
+        if (better) {
+          bestResult = res;
+          bestLabel = `${sortMode}/${rotMode}`;
+        }
+      }
+
+      state.placed = bestResult.placed;
+      state.unplacedCount = bestResult.unplacedCount;
+      state.totalRequested = bestResult.totalRequested;
+      state.selectedPlacementId = null;
+
+      updateMetricsAndCosts();
+      renderDesignsList();
+      renderCanvas();
+      updateSelectionToolbar();
+      saveState();
+
+      showToast(
+        `Mejor acomodo (${bestLabel}): ${bestResult.usedHeight.toFixed(1)} cm · Sin acomodar: ${bestResult.unplacedCount}`,
+        'success'
+      );
+    });
+
+  
+    // === v7: IR A MEDIDAS AL SELECCIONAR + DETALLE DE PIEZAS SIN ACOMODAR ===
+    const btnShowUnplaced = document.getElementById('btnShowUnplaced');
+    const btnCloseUnplaced = document.getElementById('btnCloseUnplaced');
+    const unplacedBreakdownPanel = document.getElementById('unplacedBreakdownPanel');
+    const unplacedBreakdownList = document.getElementById('unplacedBreakdownList');
+
+    btnShowUnplaced?.addEventListener('click', () => {
+      if (!unplacedBreakdownPanel) return;
+      unplacedBreakdownPanel.classList.toggle('hidden');
+    });
+    btnCloseUnplaced?.addEventListener('click', () => {
+      unplacedBreakdownPanel?.classList.add('hidden');
+    });
+
+    function focusDesignInSidebar(designId) {
+      const card = els.designsList.querySelector(`[data-design-id="${designId}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        card.classList.add('ring-2', 'ring-brand-500');
+        setTimeout(() => card.classList.remove('ring-2', 'ring-brand-500'), 1400);
+        const hInput = card.querySelector('[data-field="heightCm"]');
+        if (hInput) hInput.focus({ preventScroll: true });
+      }
+      const dimLayer = document.getElementById('selectedDimLayer');
+      if (dimLayer && !dimLayer.classList.contains('hidden')) {
+        dimLayer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    unplacedBreakdownList?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-focus-design]');
+      if (!btn) return;
+      focusDesignInSidebar(btn.dataset.focusDesign);
+    });
+
+    const _v7OrigPointerDown = onPointerDown;
+    onPointerDown = function(e) {
+      _v7OrigPointerDown(e);
+      const sel = state.placed.find(item => item.placementId === state.selectedPlacementId);
+      if (sel) {
+        focusDesignInSidebar(sel.designId);
+      }
+    };
+
+  
+    // === v8: CAPA FLOTANTE CON CONFIRMAR, CERRAR Y ESCAPE ===
+    const btnCloseDimLayer = document.getElementById('btnCloseDimLayer');
+    const btnConfirmDimLayer = document.getElementById('btnConfirmDimLayer');
+    let dimLayerDismissedForSelection = null;
+
+    function closeDimLayerOnly() {
+      dimLayerDismissedForSelection = state.selectedPlacementId;
+      dimEls.layer.classList.add('hidden');
+    }
+
+    btnCloseDimLayer?.addEventListener('click', closeDimLayerOnly);
+
+    btnConfirmDimLayer?.addEventListener('click', () => {
+      applyDimLayerChanges();
+      closeDimLayerOnly();
+    });
+
+    const _v8OrigSyncDimLayer = syncDimLayer;
+    syncDimLayer = function() {
+      if (!state.selectedPlacementId) {
+        dimLayerDismissedForSelection = null;
+      }
+      _v8OrigSyncDimLayer();
+      if (state.selectedPlacementId && dimLayerDismissedForSelection === state.selectedPlacementId) {
+        dimEls.layer.classList.add('hidden');
+      }
+    };
+
+    const _v8OrigPointerDown = onPointerDown;
+    onPointerDown = function(e) {
+      const prevSel = state.selectedPlacementId;
+      _v8OrigPointerDown(e);
+      if (state.selectedPlacementId && state.selectedPlacementId !== prevSel) {
+        dimLayerDismissedForSelection = null;
+        syncDimLayer();
+      }
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dimEls.layer && !dimEls.layer.classList.contains('hidden')) {
+        e.preventDefault();
+        closeDimLayerOnly();
+      }
+    });
+
+  
+    // === v13: EXPORTACIÓN PSD CON CANALES RAW (SIN DESFASE RLE) + GUARDAR PROYECTOS ===
+    const PROJECTS_INDEX_KEY = 'dtf_tote_packer_projects_v1';
+
+    function writeAscii(arr, offset, str) {
+      for (let i = 0; i < str.length; i++) arr[offset + i] = str.charCodeAt(i);
+    }
+
+    function encodePascalString4(str) {
+      const s = String(str || 'Capa').slice(0, 255);
+      const rawLen = 1 + s.length;
+      const pad = (4 - (rawLen % 4)) % 4;
+      const out = new Uint8Array(rawLen + pad);
+      out[0] = s.length;
+      for (let i = 0; i < s.length; i++) out[1 + i] = s.charCodeAt(i);
+      return out;
+    }
+
+    function concatBytes(chunks) {
+      const total = chunks.reduce((acc, c) => acc + c.length, 0);
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const c of chunks) {
+        out.set(c, pos);
+        pos += c.length;
+      }
+      return out;
+    }
+
+    function u16(v) { return new Uint8Array([(v >>> 8) & 0xff, v & 0xff]); }
+    function u32(v) {
+      return new Uint8Array([
+        (v >>> 24) & 0xff,
+        (v >>> 16) & 0xff,
+        (v >>> 8) & 0xff,
+        v & 0xff
+      ]);
+    }
+    function i16(v) {
+      const dv = new DataView(new ArrayBuffer(2));
+      dv.setInt16(0, v, false);
+      return new Uint8Array(dv.buffer);
+    }
+    function i32(v) {
+      const dv = new DataView(new ArrayBuffer(4));
+      dv.setInt32(0, v, false);
+      return new Uint8Array(dv.buffer);
+    }
+
+    function buildLuniBlock(name) {
+      const uniChars = Array.from(String(name || 'Capa'));
+      const payloadLen = 4 + uniChars.length * 2;
+      const pad = (4 - (payloadLen % 4)) % 4;
+      const out = new Uint8Array(12 + payloadLen + pad);
+      writeAscii(out, 0, '8BIM');
+      writeAscii(out, 4, 'luni');
+      out.set(u32(payloadLen + pad), 8);
+      out.set(u32(uniChars.length), 12);
+      for (let i = 0; i < uniChars.length; i++) {
+        const code = uniChars[i].charCodeAt(0);
+        out[16 + i * 2] = (code >>> 8) & 0xff;
+        out[16 + i * 2 + 1] = code & 0xff;
+      }
+      return out;
+    }
+
+    function buildRawLayerRecord(name, top, left, bottom, right, rgbaChannels, opacity = 255) {
+      const w = Math.max(0, right - left);
+      const h = Math.max(0, bottom - top);
+      const nameBytes = encodePascalString4(name);
+      const luni = buildLuniBlock(name);
+      const extra = concatBytes([u32(0), u32(0), nameBytes, luni]);
+
+      // 4 canales: -1 (alpha), 0 (R), 1 (G), 2 (B) usando compresión 0 (RAW)
+      const channelIds = [-1, 0, 1, 2];
+      const chInfo = [];
+      const chData = [];
+      const pxCount = w * h;
+
+      for (let c = 0; c < 4; c++) {
+        const ch = rgbaChannels[c] || new Uint8Array(pxCount);
+        const payload = concatBytes([u16(0), ch]); // 0 = Raw data (sin RLE)
+        chData.push(payload);
+        chInfo.push(i16(channelIds[c]));
+        chInfo.push(u32(payload.length));
+      }
+
+      const record = concatBytes([
+        i32(top), i32(left), i32(bottom), i32(right),
+        u16(4),
+        ...chInfo,
+        new Uint8Array([0x38, 0x42, 0x49, 0x4d]), // 8BIM
+        new Uint8Array([110, 111, 114, 109]), // norm
+        new Uint8Array([opacity, 0, 0x18, 0]),
+        u32(extra.length),
+        extra
+      ]);
+
+      return { record, chData };
+    }
+
+    function buildRawGroupDividerRecord(groupName, isOpen = true) {
+      const nameBytes = encodePascalString4(groupName);
+      const luni = buildLuniBlock(groupName);
+      const lsct = new Uint8Array(28);
+      writeAscii(lsct, 0, '8BIM');
+      writeAscii(lsct, 4, 'lsct');
+      lsct.set(u32(16), 8);
+      lsct.set(u32(isOpen ? 1 : 2), 12);
+      lsct.set(u32(0), 16);
+      writeAscii(lsct, 20, 'norm');
+      lsct.set(u32(0), 24);
+
+      const extra = concatBytes([u32(0), u32(0), nameBytes, lsct, luni]);
+      const channelIds = [-1, 0, 1, 2];
+      const chInfo = [];
+      const chData = [];
+      for (const chId of channelIds) {
+        const payload = u16(0); // Raw compression, 0 bytes
+        chData.push(payload);
+        chInfo.push(i16(chId));
+        chInfo.push(u32(payload.length));
+      }
+
+      const record = concatBytes([
+        i32(0), i32(0), i32(0), i32(0),
+        u16(4),
+        ...chInfo,
+        new Uint8Array([0x38, 0x42, 0x49, 0x4d]),
+        new Uint8Array([110, 111, 114, 109]),
+        new Uint8Array([255, 0, 0x18, 0]),
+        u32(extra.length),
+        extra
+      ]);
+      return { record, chData };
+    }
+
+    function buildRawGroupEndRecord() {
+      const nameBytes = encodePascalString4('</Grupo>');
+      const lsct = new Uint8Array(16);
+      writeAscii(lsct, 0, '8BIM');
+      writeAscii(lsct, 4, 'lsct');
+      lsct.set(u32(4), 8);
+      lsct.set(u32(3), 12);
+      const luni = buildLuniBlock('</Grupo>');
+      const extra = concatBytes([u32(0), u32(0), nameBytes, lsct, luni]);
+      const channelIds = [-1, 0, 1, 2];
+      const chInfo = [];
+      const chData = [];
+      for (const chId of channelIds) {
+        const payload = u16(0);
+        chData.push(payload);
+        chInfo.push(i16(chId));
+        chInfo.push(u32(payload.length));
+      }
+
+      const record = concatBytes([
+        i32(0), i32(0), i32(0), i32(0),
+        u16(4),
+        ...chInfo,
+        new Uint8Array([0x38, 0x42, 0x49, 0x4d]),
+        new Uint8Array([110, 111, 114, 109]),
+        new Uint8Array([255, 0, 0x18, 0]),
+        u32(extra.length),
+        extra
+      ]);
+      return { record, chData };
+    }
+
+    function exportPsdGangSheet() {
+      if (!state.placed.length) {
+        showToast('No hay piezas acomodadas para exportar PSD', 'warn');
+        return;
+      }
+
+      const dpi = parseInt(state.sheet.dpi, 10) || 150;
+      const pxPerCm = dpi / 2.54;
+      const docW = Math.max(1, Math.round(state.sheet.widthCm * pxPerCm));
+      const docH = Math.max(1, Math.round(state.sheet.heightCm * pxPerCm));
+
+      const compCanvas = document.createElement('canvas');
+      compCanvas.width = docW;
+      compCanvas.height = docH;
+      const compCtx = compCanvas.getContext('2d');
+      compCtx.fillStyle = '#ffffff';
+      compCtx.fillRect(0, 0, docW, docH);
+
+      const groupsMap = new Map();
+      for (const p of state.placed) {
+        if (!groupsMap.has(p.designId)) groupsMap.set(p.designId, []);
+        groupsMap.get(p.designId).push(p);
+      }
+
+      const groupEnabled = document.getElementById('psdGroupCopies')?.checked !== false;
+      const records = [];
+      const channelChunks = [];
+
+      for (const [designId, pieces] of groupsMap.entries()) {
+        const design = state.designs.find(d => d.id === designId);
+        const baseName = (design && design.name) || 'Diseno';
+        const img = design ? imageCache.get(design.id) : null;
+        const bounds = img ? (alphaBoundsCache.get(design.id) || computeAlphaBounds(img)) : null;
+
+        const isRepeatedGroup = groupEnabled && pieces.length > 1;
+        const groupPieceEntries = [];
+
+        pieces.forEach((p, idx) => {
+          const left = Math.max(0, Math.min(docW - 1, Math.round(p.x * pxPerCm)));
+          const top = Math.max(0, Math.min(docH - 1, Math.round(p.y * pxPerCm)));
+          const w = Math.max(1, Math.min(docW - left, Math.round(p.w * pxPerCm)));
+          const h = Math.max(1, Math.min(docH - top, Math.round(p.h * pxPerCm)));
+          const right = left + w;
+          const bottom = top + h;
+
+          const lc = document.createElement('canvas');
+          lc.width = w;
+          lc.height = h;
+          const lctx = lc.getContext('2d');
+          lctx.save();
+          lctx.translate(w / 2, h / 2);
+          if (p.rotated) lctx.rotate(Math.PI / 2);
+          const drawW = p.rotated ? h : w;
+          const drawH = p.rotated ? w : h;
+
+          if (img && bounds) {
+            lctx.drawImage(img, bounds.sx, bounds.sy, bounds.sw, bounds.sh, -drawW / 2, -drawH / 2, drawW, drawH);
+          } else {
+            lctx.fillStyle = (design && design.color) || '#6366f1';
+            lctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+          }
+          lctx.restore();
+
+          compCtx.drawImage(lc, left, top);
+
+          const rgba = lctx.getImageData(0, 0, w, h).data;
+          const nPx = w * h;
+          const aCh = new Uint8Array(nPx);
+          const rCh = new Uint8Array(nPx);
+          const gCh = new Uint8Array(nPx);
+          const bCh = new Uint8Array(nPx);
+          for (let i = 0, px = 0; i < rgba.length; i += 4, px++) {
+            rCh[px] = rgba[i];
+            gCh[px] = rgba[i + 1];
+            bCh[px] = rgba[i + 2];
+            aCh[px] = rgba[i + 3];
+          }
+
+          const layerName = isRepeatedGroup ? `${baseName} #${idx + 1}` : baseName;
+          groupPieceEntries.push(buildRawLayerRecord(layerName, top, left, bottom, right, [aCh, rCh, gCh, bCh]));
+        });
+
+        // En PSD, los delimitadores de carpeta van en orden inverso:
+        // [Cierre de sección </Grupo> (lsct=3)] -> [Capas del grupo] -> [Carpeta contenedora (lsct=1/2)]
+        if (isRepeatedGroup) {
+          const gEnd = buildRawGroupEndRecord();
+          records.push(gEnd.record);
+          channelChunks.push(...gEnd.chData);
+        }
+
+        for (const built of groupPieceEntries) {
+          records.push(built.record);
+          channelChunks.push(...built.chData);
+        }
+
+        if (isRepeatedGroup) {
+          const gStart = buildRawGroupDividerRecord(`${baseName} (x${pieces.length})`, true);
+          records.push(gStart.record);
+          channelChunks.push(...gStart.chData);
+        }
+      }
+
+      const layerRecordsBytes = concatBytes(records);
+      const channelDataBytes = concatBytes(channelChunks);
+      const layerInfoBody = concatBytes([
+        i16(-records.length),
+        layerRecordsBytes,
+        channelDataBytes
+      ]);
+      const layerInfoPad = layerInfoBody.length % 2 === 1 ? new Uint8Array([0]) : new Uint8Array(0);
+      const layerInfoWithLen = concatBytes([
+        u32(layerInfoBody.length + layerInfoPad.length),
+        layerInfoBody,
+        layerInfoPad
+      ]);
+      const lmiBody = concatBytes([layerInfoWithLen, u32(0)]);
+      const lmiSection = concatBytes([u32(lmiBody.length), lmiBody]);
+
+      // Header (26 bytes)
+      const header = new Uint8Array(26);
+      writeAscii(header, 0, '8BPS');
+      header.set(u16(1), 4);
+      header.set(u16(3), 12);
+      header.set(u32(docH), 14);
+      header.set(u32(docW), 18);
+      header.set(u16(8), 22);
+      header.set(u16(3), 24);
+
+      // ResolutionInfo (8BIM 0x03ED)
+      const resPayload = new Uint8Array(16);
+      const resDv = new DataView(resPayload.buffer);
+      const fixedDpi = Math.round(dpi * 65536);
+      resDv.setInt32(0, fixedDpi, false);
+      resDv.setInt16(4, 1, false);
+      resDv.setInt16(6, 1, false);
+      resDv.setInt32(8, fixedDpi, false);
+      resDv.setInt16(12, 1, false);
+      resDv.setInt16(14, 1, false);
+      const resBlock = concatBytes([
+        new Uint8Array([0x38, 0x42, 0x49, 0x4d]),
+        u16(0x03ed),
+        u16(0),
+        u32(resPayload.length),
+        resPayload
+      ]);
+      const imgResources = concatBytes([u32(resBlock.length), resBlock]);
+
+      // Composite Image Data en RAW (compression = 0) para evitar desfase RLE
+      const compRgba = compCtx.getImageData(0, 0, docW, docH).data;
+      const totalPx = docW * docH;
+      const compR = new Uint8Array(totalPx);
+      const compG = new Uint8Array(totalPx);
+      const compB = new Uint8Array(totalPx);
+      for (let i = 0, px = 0; i < compRgba.length; i += 4, px++) {
+        compR[px] = compRgba[i];
+        compG[px] = compRgba[i + 1];
+        compB[px] = compRgba[i + 2];
+      }
+      const imageDataSection = concatBytes([
+        u16(0), // 0 = Raw uncompressed
+        compR,
+        compG,
+        compB
+      ]);
+
+      const psdBytes = concatBytes([
+        header,
+        u32(0), // Color mode data
+        imgResources,
+        lmiSection,
+        imageDataSection
+      ]);
+
+      const blob = new Blob([psdBytes], { type: 'image/vnd.adobe.photoshop' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gang-sheet-dtf-${state.sheet.widthCm}x${state.sheet.heightCm}cm-${dpi}dpi.psd`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exportado PSD RAW (${groupsMap.size} grupos/capas)`, 'success');
+    }
+
+    document.getElementById('btnExportPsd')?.addEventListener('click', exportPsdGangSheet);
+
+    // === GUARDAR / ABRIR MÚLTIPLES PROYECTOS EN LOCALSTORAGE ===
+    const projEls = {
+      nameInput: document.getElementById('projectNameInput'),
+      btnSaveSlot: document.getElementById('btnSaveProjectSlot'),
+      select: document.getElementById('savedProjectsSelect'),
+      btnLoadSlot: document.getElementById('btnLoadProjectSlot'),
+      btnDeleteSlot: document.getElementById('btnDeleteProjectSlot'),
+      status: document.getElementById('projectSavedStatus')
+    };
+
+    function getSavedProjectsIndex() {
+      try {
+        const raw = localStorage.getItem(PROJECTS_INDEX_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function refreshSavedProjectsSelect(selectedName = '') {
+      if (!projEls.select) return;
+      const list = getSavedProjectsIndex();
+      projEls.select.innerHTML = '<option value="">Proyectos guardados...</option>' +
+        list.map(p => `<option value="${escapeHtml(p.name)}" ${p.name === selectedName ? 'selected' : ''}>${escapeHtml(p.name)} (${p.designsCount || 0})</option>`).join('');
+    }
+
+    projEls.btnSaveSlot?.addEventListener('click', () => {
+      const name = (projEls.nameInput?.value || '').trim() || `Tiraje ${new Date().toLocaleDateString()}`;
+      const slimDesigns = state.designs.map(d => ({
+        id: d.id,
+        name: d.name,
+        widthCm: d.widthCm,
+        heightCm: d.heightCm,
+        aspectRatio: d.aspectRatio,
+        qty: d.qty,
+        color: d.color,
+        presetType: d.presetType || null,
+        _userSized: Boolean(d._userSized),
+        dataUrl: d.dataUrl && d.dataUrl.length < 350000 ? d.dataUrl : null
+      }));
+      const snapshot = {
+        name,
+        savedAt: new Date().toISOString(),
+        designsCount: state.designs.length,
+        sheet: state.sheet,
+        costs: state.costs,
+        designs: slimDesigns,
+        placed: state.placed,
+        zoom: state.zoom
+      };
+      const list = getSavedProjectsIndex().filter(p => p.name !== name);
+      list.unshift(snapshot);
+      try {
+        localStorage.setItem(PROJECTS_INDEX_KEY, JSON.stringify(list.slice(0, 25)));
+        refreshSavedProjectsSelect(name);
+        if (projEls.status) projEls.status.textContent = 'Guardado';
+        showToast(`Proyecto "${name}" guardado`, 'success');
+      } catch {
+        showToast('Sin espacio en localStorage (usa Guardar proyecto JSON)', 'warn');
+      }
+    });
+
+    projEls.btnLoadSlot?.addEventListener('click', () => {
+      const name = projEls.select?.value;
+      if (!name) { showToast('Selecciona un proyecto guardado', 'warn'); return; }
+      const found = getSavedProjectsIndex().find(p => p.name === name);
+      if (!found) { showToast('Proyecto no encontrado', 'error'); return; }
+      state.sheet = { ...DEFAULT_STATE.sheet, ...(found.sheet || {}) };
+      state.costs = { ...DEFAULT_STATE.costs, ...(found.costs || {}) };
+      state.designs = Array.isArray(found.designs) ? found.designs : [];
+      state.placed = Array.isArray(found.placed) ? found.placed : [];
+      state.zoom = found.zoom || 1;
+      imageCache.clear();
+      alphaBoundsCache.clear();
+      state.designs.forEach(ensureImageLoaded);
+      syncInputsFromState();
+      if (projEls.nameInput) projEls.nameInput.value = name;
+      updateMetricsAndCosts();
+      renderDesignsList();
+      renderCanvas();
+      updateSelectionToolbar();
+      saveState();
+      showToast(`Proyecto "${name}" cargado`, 'success');
+    });
+
+    projEls.btnDeleteSlot?.addEventListener('click', () => {
+      const name = projEls.select?.value;
+      if (!name) return;
+      const list = getSavedProjectsIndex().filter(p => p.name !== name);
+      localStorage.setItem(PROJECTS_INDEX_KEY, JSON.stringify(list));
+      refreshSavedProjectsSelect('');
+      showToast(`Proyecto "${name}" eliminado`, 'info');
+    });
+
+    refreshSavedProjectsSelect();
+
+  
+    document.getElementById('costBasisSelect')?.addEventListener('change', () => {
+      updateMetricsAndCosts();
+    });
+
+  
+    // === MÓDULO INDEPENDIENTE: CONVERTIDOR DE STICKER (JPG -> PNG SIN FONDO) ===
+    (function initStickerConverterModule() {
+      const mountSlot = document.getElementById('converterMountSlot');
+      const fileInput = document.getElementById('convFileInput');
+      const dropZone = document.getElementById('convDropZone');
+      const nameLbl = document.getElementById('convFileNameLabel');
+      const tolInput = document.getElementById('convTolInput');
+      const tolVal = document.getElementById('convTolVal');
+      const softInput = document.getElementById('convSoftInput');
+      const softVal = document.getElementById('convSoftVal');
+      const keepInterior = document.getElementById('convKeepInterior');
+      const keepOutline = document.getElementById('convKeepWhiteOutline');
+      const lockBlackBg = document.getElementById('convLockBlackBg');
+      const expandInput = document.getElementById('convExpandInput');
+      const expandVal = document.getElementById('convExpandVal');
+      const brushInput = document.getElementById('convBrushInput');
+      const brushVal = document.getElementById('convBrushVal');
+      const origImg = document.getElementById('convOriginalPreview');
+      const emptyHint = document.getElementById('convEmptyHint');
+      const outCanvas = document.getElementById('convOutputCanvas');
+      const btnDownload = document.getElementById('btnConvDownloadPng');
+      const btnSendToSheet = document.getElementById('btnConvSendToSheet');
+
+      if (!fileInput || !outCanvas || !origImg) return;
+
+      const conv = {
+        fileName: 'sticker',
+        width: 0,
+        height: 0,
+        rgba: null,
+        baseMask: null,   // Float32Array 0..1 del recorte automático
+        alphaMask: null,  // Float32Array 0..1 final (incluye pincel manual)
+        tool: 'none',
+        painting: false,
+        dataUrl: null
+      };
+
+      function setStatus(text, isError = false) {
+        if (!nameLbl) return;
+        nameLbl.textContent = text;
+        nameLbl.className = isError
+          ? 'text-[11px] text-rose-400 truncate'
+          : 'text-[11px] text-slate-300 truncate';
+      }
+
+      function estimateBorderColor(rgba, w, h) {
+        const samples = [];
+        const stepX = Math.max(1, Math.floor(w / 40));
+        const stepY = Math.max(1, Math.floor(h / 40));
+        const add = (x, y) => {
+          const idx = (y * w + x) * 4;
+          if (rgba[idx + 3] > 20) samples.push([rgba[idx], rgba[idx + 1], rgba[idx + 2]]);
+        };
+        for (let x = 0; x < w; x += stepX) { add(x, 0); add(x, h - 1); }
+        for (let y = 0; y < h; y += stepY) { add(0, y); add(w - 1, y); }
+        if (!samples.length) return [0, 0, 0];
+        const med = (arr) => arr.slice().sort((a, b) => a - b)[Math.floor(arr.length / 2)];
+        return [med(samples.map(s => s[0])), med(samples.map(s => s[1])), med(samples.map(s => s[2]))];
+      }
+
+      function applyMorphologyToMask(mask, w, h, offsetPx) {
+        const r = Math.round(Math.abs(offsetPx));
+        if (!r) return mask.slice();
+        const out = new Float32Array(w * h);
+        const expand = offsetPx > 0;
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r);
+          const y1 = Math.min(h - 1, y + r);
+          for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r);
+            const x1 = Math.min(w - 1, x + r);
+            let best = expand ? 0 : 1;
+            for (let yy = y0; yy <= y1; yy++) {
+              const row = yy * w;
+              for (let xx = x0; xx <= x1; xx++) {
+                const v = mask[row + xx];
+                if (expand) {
+                  if (v > best) best = v;
+                } else {
+                  if (v < best) best = v;
+                }
+              }
+            }
+            out[y * w + x] = best;
+          }
+        }
+        return out;
+      }
+
+      let convBorderStyle = 'none';
+      let convRawSourceCanvas = null;
+
+      function applySharpenToRgba(rgba, w, h, amount) {
+        if (amount <= 0 || w < 3 || h < 3) return rgba;
+        const k = amount / 100;
+        const out = new Uint8ClampedArray(rgba.length);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            out[idx + 3] = rgba[idx + 3];
+            if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+              out[idx] = rgba[idx];
+              out[idx + 1] = rgba[idx + 1];
+              out[idx + 2] = rgba[idx + 2];
+              continue;
+            }
+            for (let c = 0; c < 3; c++) {
+              const center = rgba[idx + c];
+              const avg = (
+                rgba[idx - 4 + c] + rgba[idx + 4 + c] +
+                rgba[idx - w * 4 + c] + rgba[idx + w * 4 + c]
+              ) * 0.25;
+              out[idx + c] = Math.max(0, Math.min(255, center + (center - avg) * k * 1.6));
+            }
+          }
+        }
+        return out;
+      }
+
+      function rebuildWorkingBitmap() {
+        if (!convRawSourceCanvas) return;
+        const enhance = document.getElementById('convAutoEnhance')?.checked !== false;
+        const sharpAmt = Number(document.getElementById('convSharpInput')?.value ?? 45);
+        const srcW = convRawSourceCanvas.width;
+        const srcH = convRawSourceCanvas.height;
+
+        const maxDim = enhance ? 3840 : 2048;
+        const upFactor = enhance && Math.max(srcW, srcH) < 1920 ? Math.min(4, Math.ceil(3840 / Math.max(1, Math.max(srcW, srcH)))) : 1;
+        const sc = Math.min(upFactor, maxDim / Math.max(srcW, srcH));
+        conv.width = Math.max(1, Math.round(srcW * sc));
+        conv.height = Math.max(1, Math.round(srcH * sc));
+
+        const tmp = document.createElement('canvas');
+        tmp.width = conv.width;
+        tmp.height = conv.height;
+        const tctx = tmp.getContext('2d');
+        tctx.imageSmoothingEnabled = true;
+        tctx.imageSmoothingQuality = 'high';
+        tctx.drawImage(convRawSourceCanvas, 0, 0, conv.width, conv.height);
+
+        let rgba = tctx.getImageData(0, 0, conv.width, conv.height).data;
+        if (enhance && sharpAmt > 0) {
+          rgba = applySharpenToRgba(rgba, conv.width, conv.height, sharpAmt);
+        }
+        conv.rgba = rgba;
+        computeBackgroundRemoval();
+      }
+
+      function buildOutlineMask(alphaMask, w, h, radius) {
+        const r = Math.max(1, Math.min(40, Math.round(radius)));
+        const out = new Uint8Array(w * h);
+        const step = r > 18 ? 2 : 1;
+        const r2 = r * r;
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r);
+          const y1 = Math.min(h - 1, y + r);
+          for (let x = 0; x < w; x++) {
+            if (alphaMask[y * w + x] > 0.65) {
+              out[y * w + x] = 1;
+              continue;
+            }
+            const x0 = Math.max(0, x - r);
+            const x1 = Math.min(w - 1, x + r);
+            let hit = false;
+            for (let yy = y0; yy <= y1 && !hit; yy += step) {
+              const dy = yy - cy_fallback(y);
+              const row = yy * w;
+              for (let xx = x0; xx <= x1; xx += step) {
+                const dx = xx - x;
+                if (dx * dx + dy * dy <= r2 && alphaMask[row + xx] > 0.45) {
+                  hit = true;
+                  break;
+                }
+              }
+            }
+            if (hit) out[y * w + x] = 1;
+          }
+        }
+        return out;
+      }
+      function cy_fallback(y) { return y; }
+
+      function renderConverterOutput() {
+        if (!conv.rgba || !conv.alphaMask || !conv.width || !conv.height) return;
+        const w = conv.width;
+        const h = conv.height;
+        let cropX0 = 0, cropY0 = 0, cropW = w, cropH = h;
+        const autoTrim = document.getElementById('convAutoTrim')?.checked !== false;
+        if (autoTrim && convBorderStyle === 'none') {
+          let minX = w, minY = h, maxX = -1, maxY = -1;
+          for (let y = 0; y < h; y++) {
+            const row = y * w;
+            for (let x = 0; x < w; x++) {
+              if (conv.alphaMask[row + x] > 0.08) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX >= minX && maxY >= minY) {
+            const pad = 6;
+            cropX0 = Math.max(0, minX - pad);
+            cropY0 = Math.max(0, minY - pad);
+            cropW = Math.min(w - cropX0, maxX - minX + 1 + pad * 2);
+            cropH = Math.min(h - cropY0, maxY - minY + 1 + pad * 2);
+          }
+        }
+        outCanvas.width = cropW;
+        outCanvas.height = cropH;
+        const ctx = outCanvas.getContext('2d');
+
+        // 1. Dibujar borde del sticker si se eligió Blanco o Negro
+        if (convBorderStyle === 'white' || convBorderStyle === 'black') {
+          const bSize = Number(document.getElementById('convBorderSizeInput')?.value) || 12;
+          const ring = buildOutlineMask(conv.alphaMask, w, h, bSize);
+          const ringImg = ctx.createImageData(w, h);
+          const rd = ringImg.data;
+          const col = convBorderStyle === 'white' ? 255 : 15;
+          for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+            if (ring[p]) {
+              rd[i] = col;
+              rd[i + 1] = col;
+              rd[i + 2] = col;
+              rd[i + 3] = 255;
+            }
+          }
+          ctx.putImageData(ringImg, 0, 0);
+        } else {
+          ctx.clearRect(0, 0, w, h);
+        }
+
+        // 2. Superponer objeto recortado
+        const fgCanvas = document.createElement('canvas');
+        fgCanvas.width = w;
+        fgCanvas.height = h;
+        const fgCtx = fgCanvas.getContext('2d');
+        const imgData = fgCtx.createImageData(w, h);
+        const dst = imgData.data;
+        const src = conv.rgba;
+        const mask = conv.alphaMask;
+        for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+          dst[i] = src[i];
+          dst[i + 1] = src[i + 1];
+          dst[i + 2] = src[i + 2];
+          dst[i + 3] = Math.round(Math.max(0, Math.min(1, mask[p])) * 255);
+        }
+        fgCtx.putImageData(imgData, 0, 0);
+        ctx.drawImage(fgCanvas, cropX0, cropY0, cropW, cropH, 0, 0, cropW, cropH);
+
+        outCanvas.style.display = 'block';
+        outCanvas.style.width = 'auto';
+        outCanvas.style.height = 'auto';
+        outCanvas.style.maxWidth = '100%';
+        outCanvas.style.maxHeight = '100%';
+      }
+
+      function computeBackgroundRemoval() {
+        if (!conv.rgba || !conv.width || !conv.height) return;
+        const w = conv.width;
+        const h = conv.height;
+        const total = w * h;
+        const rgba = conv.rgba;
+        const tol = Number(tolInput?.value) || 54;
+        const soft = Number(softInput?.value) || 12;
+        const protectInterior = keepInterior ? Boolean(keepInterior.checked) : true;
+        const keepWhiteOutline = keepOutline ? Boolean(keepOutline.checked) : true;
+        const forceBlackBg = lockBlackBg ? Boolean(lockBlackBg.checked) : false;
+
+        const bgMode = document.getElementById('convBgMode')?.value || 'auto';
+        const borderCol = estimateBorderColor(rgba, w, h);
+        const cornerCol = [rgba[0], rgba[1], rgba[2]];
+
+        let bgR = borderCol[0], bgG = borderCol[1], bgB = borderCol[2];
+        if (forceBlackBg || bgMode === 'black') {
+          bgR = 0; bgG = 0; bgB = 0;
+        } else if (bgMode === 'white') {
+          bgR = 255; bgG = 255; bgB = 255;
+        } else if (bgMode === 'corner') {
+          bgR = cornerCol[0]; bgG = cornerCol[1]; bgB = cornerCol[2];
+        }
+
+        const bgVisited = new Uint8Array(total);
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const colorDist = (p) => {
+          const i = p * 4;
+          return Math.hypot(rgba[i] - bgR, rgba[i + 1] - bgG, rgba[i + 2] - bgB);
+        };
+
+        const effectiveTol = bgMode === 'corner' ? Math.max(tol, 42) : tol;
+
+        const isBgCandidate = (p) => {
+          const i = p * 4;
+          const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], a = rgba[i + 3];
+          if (a < 10) return true;
+          // Proteger borde blanco típico de sticker si está activado
+          if (keepWhiteOutline && r > 232 && g > 232 && b > 232 && Math.hypot(bgR, bgG, bgB) < 60) {
+            return false;
+          }
+          const d = colorDist(p);
+          if (d > effectiveTol + soft) return false;
+          if (protectInterior && bgMode === 'auto') {
+            const sat = Math.max(r, g, b) - Math.min(r, g, b);
+            if (sat > 65 && d > effectiveTol * 0.45) return false;
+          }
+          return true;
+        };
+
+        const pushIf = (p) => {
+          if (!bgVisited[p] && isBgCandidate(p)) {
+            bgVisited[p] = 1;
+            queue[tail++] = p;
+          }
+        };
+
+        for (let x = 0; x < w; x++) {
+          pushIf(x);
+          pushIf((h - 1) * w + x);
+        }
+        for (let y = 0; y < h; y++) {
+          pushIf(y * w);
+          pushIf(y * w + (w - 1));
+        }
+
+        while (head < tail) {
+          const p = queue[head++];
+          const x = p % w;
+          const y = (p - x) / w;
+          if (x > 0) pushIf(p - 1);
+          if (x < w - 1) pushIf(p + 1);
+          if (y > 0) pushIf(p - w);
+          if (y < h - 1) pushIf(p + w);
+        }
+
+        const mask = new Float32Array(total);
+        for (let p = 0; p < total; p++) {
+          const origA = rgba[p * 4 + 3] / 255;
+          if (!bgVisited[p]) {
+            mask[p] = origA;
+            continue;
+          }
+          const d = colorDist(p);
+          if (soft <= 0 || d <= effectiveTol) {
+            mask[p] = 0;
+          } else {
+            mask[p] = origA * Math.min(1, Math.max(0, (d - tol) / soft));
+          }
+        }
+
+        const edgeOffset = Number(expandInput?.value) || 0;
+        const adjusted = edgeOffset !== 0 ? applyMorphologyToMask(mask, w, h, edgeOffset) : mask;
+
+        // Suavizado anti-dientes adicional en bordes alfa cuando hay suavizado activo
+        let finalMask = adjusted;
+        if (soft > 0) {
+          const tmpC = document.createElement('canvas');
+          tmpC.width = w;
+          tmpC.height = h;
+          const tctx = tmpC.getContext('2d');
+          const imgD = tctx.createImageData(w, h);
+          for (let p = 0, i = 0; p < total; p++, i += 4) {
+            imgD.data[i] = 255;
+            imgD.data[i + 1] = 255;
+            imgD.data[i + 2] = 255;
+            imgD.data[i + 3] = Math.round(Math.max(0, Math.min(1, adjusted[p])) * 255);
+          }
+          tctx.putImageData(imgD, 0, 0);
+
+          const blurC = document.createElement('canvas');
+          blurC.width = w;
+          blurC.height = h;
+          const bctx = blurC.getContext('2d');
+          bctx.filter = `blur(${Math.min(3, (soft / 14)).toFixed(2)}px)`;
+          bctx.drawImage(tmpC, 0, 0);
+          const blurred = bctx.getImageData(0, 0, w, h).data;
+          const sm = new Float32Array(total);
+          for (let p = 0, i = 0; p < total; p++, i += 4) {
+            const rawA = adjusted[p];
+            const bA = blurred[i + 3] / 255;
+            sm[p] = rawA <= 0.001 ? 0 : Math.min(1, (rawA * 0.65) + (bA * 0.35));
+          }
+          finalMask = sm;
+        }
+
+        conv.baseMask = finalMask.slice();
+        conv.alphaMask = finalMask;
+        renderConverterOutput();
+      }
+
+      function readFileAsDataUrlPromise(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(reader.error || new Error('Error al leer archivo'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function loadConverterFile(file) {
+        if (!file) return;
+        conv.fileName = file.name.replace(/\.[^.]+$/, '') || 'sticker';
+        setStatus(`Cargando: ${file.name}...`);
+
+        let dataUrl = '';
+        try {
+          dataUrl = await readFileAsDataUrlPromise(file);
+        } catch {
+          dataUrl = '';
+        }
+        if (!dataUrl) {
+          setStatus(`No se pudo leer: ${file.name}`, true);
+          return;
+        }
+        conv.dataUrl = dataUrl;
+
+        // Mostrar SIEMPRE la imagen original en #convOriginalPreview usando data URL persistente
+        origImg.alt = file.name;
+        origImg.classList.remove('hidden');
+        origImg.style.display = 'block';
+        origImg.style.width = 'auto';
+        origImg.style.height = 'auto';
+        origImg.style.maxWidth = '100%';
+        origImg.style.maxHeight = '100%';
+        origImg.src = dataUrl;
+        if (emptyHint) emptyHint.style.display = 'none';
+
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          const wNat = img.naturalWidth || img.width || 300;
+          const hNat = img.naturalHeight || img.height || 300;
+          convRawSourceCanvas = document.createElement('canvas');
+          convRawSourceCanvas.width = wNat;
+          convRawSourceCanvas.height = hNat;
+          convRawSourceCanvas.getContext('2d').drawImage(img, 0, 0, wNat, hNat);
+
+          if (btnDownload) btnDownload.disabled = false;
+          if (btnSendToSheet) btnSendToSheet.disabled = false;
+
+          rebuildWorkingBitmap();
+          setStatus(`${file.name} (${conv.width}×${conv.height}px)`);
+          syncInlineDimsDefaults();
+          if (typeof showToast === 'function') showToast(`Imagen cargada: ${file.name}`, 'success');
+        };
+        img.onerror = () => {
+          setStatus(`No se pudo decodificar: ${file.name}`, true);
+          if (typeof showToast === 'function') showToast('No se pudo decodificar la imagen', 'error');
+        };
+        img.src = dataUrl;
+      }
+
+      const handleFileEvent = (e) => {
+        const target = e.target;
+        if (!target || target.id !== 'convFileInput') return;
+        const file = target.files && target.files[0];
+        if (file) loadConverterFile(file);
+      };
+
+      fileInput.addEventListener('change', handleFileEvent);
+      mountSlot?.addEventListener('change', handleFileEvent);
+
+      function setDragActive(active) {
+        if (!dropZone) return;
+        dropZone.classList.toggle('ring-2', active);
+        dropZone.classList.toggle('ring-amber-400', active);
+        dropZone.classList.toggle('bg-amber-500/15', active);
+      }
+
+      [dropZone, mountSlot].forEach((target) => {
+        if (!target) return;
+        target.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setDragActive(true);
+        });
+        target.addEventListener('dragleave', (e) => {
+          if (e.currentTarget === target && !target.contains(e.relatedTarget)) {
+            setDragActive(false);
+          }
+        });
+        target.addEventListener('drop', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setDragActive(false);
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) loadConverterFile(file);
+        });
+      });
+
+      tolInput?.addEventListener('input', () => {
+        if (tolVal) tolVal.textContent = tolInput.value;
+        computeBackgroundRemoval();
+      });
+      softInput?.addEventListener('input', () => {
+        if (softVal) softVal.textContent = softInput.value;
+        computeBackgroundRemoval();
+      });
+      expandInput?.addEventListener('input', () => {
+        if (expandVal) expandVal.textContent = `${expandInput.value} px`;
+        computeBackgroundRemoval();
+      });
+      keepInterior?.addEventListener('change', computeBackgroundRemoval);
+      keepOutline?.addEventListener('change', computeBackgroundRemoval);
+      lockBlackBg?.addEventListener('change', computeBackgroundRemoval);
+      brushInput?.addEventListener('input', () => {
+        if (brushVal) brushVal.textContent = `${brushInput.value} px`;
+      });
+
+      document.querySelectorAll('.conv-tool-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          conv.tool = btn.dataset.convTool || 'none';
+          document.querySelectorAll('.conv-tool-btn').forEach((b) => {
+            b.className = 'conv-tool-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium';
+          });
+          btn.className = 'conv-tool-btn px-2 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold';
+        });
+      });
+
+      function paintBrush(clientX, clientY) {
+        if (conv.tool === 'none' || !conv.alphaMask || !conv.rgba) return;
+        const rect = outCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const cx = ((clientX - rect.left) / rect.width) * conv.width;
+        const cy = ((clientY - rect.top) / rect.height) * conv.height;
+        const r = Math.max(2, (Number(brushInput?.value) || 24) * 0.5);
+        const r2 = r * r;
+        const val = conv.tool === 'restore' ? 1 : 0;
+        const x0 = Math.max(0, Math.floor(cx - r));
+        const x1 = Math.min(conv.width - 1, Math.ceil(cx + r));
+        const y0 = Math.max(0, Math.floor(cy - r));
+        const y1 = Math.min(conv.height - 1, Math.ceil(cy + r));
+        for (let y = y0; y <= y1; y++) {
+          const dy = y - cy;
+          for (let x = x0; x <= x1; x++) {
+            const dx = x - cx;
+            if (dx * dx + dy * dy <= r2) {
+              const p = y * conv.width + x;
+              conv.alphaMask[p] = val === 1 ? (conv.rgba[p * 4 + 3] / 255) : 0;
+            }
+          }
+        }
+        renderConverterOutput();
+      }
+
+      outCanvas.addEventListener('pointerdown', (e) => {
+        if (conv.tool === 'none') return;
+        conv.painting = true;
+        outCanvas.setPointerCapture(e.pointerId);
+        paintBrush(e.clientX, e.clientY);
+      });
+      outCanvas.addEventListener('pointermove', (e) => {
+        if (conv.painting) paintBrush(e.clientX, e.clientY);
+      });
+      outCanvas.addEventListener('pointerup', () => { conv.painting = false; });
+      outCanvas.addEventListener('pointercancel', () => { conv.painting = false; });
+
+
+      document.querySelectorAll('.conv-border-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          convBorderStyle = btn.dataset.convBorder || 'none';
+          document.querySelectorAll('.conv-border-btn').forEach((b) => {
+            b.className = 'conv-border-btn px-2 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 font-medium';
+          });
+          btn.className = 'conv-border-btn px-2 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold';
+          renderConverterOutput();
+        });
+      });
+
+      document.getElementById('convBorderSizeInput')?.addEventListener('input', (e) => {
+        const lbl = document.getElementById('convBorderSizeVal');
+        if (lbl) lbl.textContent = `${e.target.value} px`;
+        renderConverterOutput();
+      });
+
+
+      document.getElementById('convBgMode')?.addEventListener('change', computeBackgroundRemoval);
+      document.getElementById('convAutoTrim')?.addEventListener('change', renderConverterOutput);
+
+            document.getElementById('convAutoEnhance')?.addEventListener('change', rebuildWorkingBitmap);
+      document.getElementById('convSharpInput')?.addEventListener('input', (e) => {
+        const lbl = document.getElementById('convSharpVal');
+        if (lbl) lbl.textContent = `${e.target.value}%`;
+        rebuildWorkingBitmap();
+      });
+
+            btnDownload?.addEventListener('click', () => {
+        if (!conv.width || !conv.height) return;
+        const a = document.createElement('a');
+        a.download = `${conv.fileName}-sticker.png`;
+        a.href = outCanvas.toDataURL('image/png');
+        a.click();
+        if (typeof showToast === 'function') showToast('PNG sin fondo descargado', 'success');
+      });
+
+      const sendModal = document.getElementById('convSendModal');
+      const sendName = document.getElementById('convSendName');
+      const sendHeight = document.getElementById('convSendHeight');
+      const sendWidth = document.getElementById('convSendWidth');
+      const sendQty = document.getElementById('convSendQty');
+      const sendLockRatio = document.getElementById('convSendLockRatio');
+      const sendSubtitle = document.getElementById('convSendSubtitle');
+      const btnSendCancel = document.getElementById('btnConvSendCancel');
+      const btnSendCancel2 = document.getElementById('btnConvSendCancel2');
+      const btnSendConfirm = document.getElementById('btnConvSendConfirm');
+
+      let pendingSendPayload = null;
+
+      function closeSendModal() {
+        pendingSendPayload = null;
+        sendModal?.classList.add('hidden');
+      }
+
+      btnSendCancel?.addEventListener('click', closeSendModal);
+      btnSendCancel2?.addEventListener('click', closeSendModal);
+      sendModal?.addEventListener('click', (e) => {
+        if (e.target === sendModal) closeSendModal();
+      });
+
+      sendHeight?.addEventListener('input', () => {
+        if (!sendLockRatio?.checked || !pendingSendPayload) return;
+        const h = Number(sendHeight.value);
+        if (h > 0 && pendingSendPayload.ratio) {
+          sendWidth.value = String(Number((h * pendingSendPayload.ratio).toFixed(1)));
+        }
+      });
+
+      sendWidth?.addEventListener('input', () => {
+        if (!sendLockRatio?.checked || !pendingSendPayload) return;
+        const w = Number(sendWidth.value);
+        if (w > 0 && pendingSendPayload.ratio) {
+          sendHeight.value = String(Number((w / pendingSendPayload.ratio).toFixed(1)));
+        }
+      });
+
+      const inlineH = document.getElementById('convInlineHeight');
+      const inlineW = document.getElementById('convInlineWidth');
+      const inlineQty = document.getElementById('convInlineQty');
+      const inlineLock = document.getElementById('convInlineLockRatio');
+      const inlineHint = document.getElementById('convInlineDimsHint');
+      let convRatio = 1;
+
+      function syncInlineDimsDefaults() {
+        const wPx = outCanvas.width || conv.width || 1;
+        const hPx = outCanvas.height || conv.height || 1;
+        convRatio = Math.max(0.05, wPx / hPx);
+        const maxUsable = Math.min(28, Math.max(2, (state.sheet?.widthCm || 58) - (state.sheet?.marginCm || 0.5) * 2));
+        const hVal = Number(Math.min(maxUsable, 12).toFixed(1));
+        const wVal = Number((hVal * convRatio).toFixed(1));
+        if (inlineH) inlineH.value = String(hVal);
+        if (inlineW) inlineW.value = String(wVal);
+        if (inlineQty && (!Number(inlineQty.value) || Number(inlineQty.value) < 1)) inlineQty.value = '1';
+        if (inlineHint) inlineHint.textContent = `Proporción ${convRatio.toFixed(2)}:1 · Se enviará directo al plano`;
+      }
+
+      inlineH?.addEventListener('input', () => {
+        if (!inlineLock?.checked) return;
+        const h = Number(inlineH.value);
+        if (h > 0 && inlineW) inlineW.value = String(Number((h * convRatio).toFixed(1)));
+      });
+
+      inlineW?.addEventListener('input', () => {
+        if (!inlineLock?.checked) return;
+        const w = Number(inlineW.value);
+        if (w > 0 && inlineH) inlineH.value = String(Number((w / convRatio).toFixed(1)));
+      });
+
+      btnSendToSheet?.addEventListener('click', () => {
+        if (!conv.width || !conv.height) {
+          if (typeof showToast === 'function') showToast('Primero carga y procesa una imagen', 'warn');
+          return;
+        }
+        const hVal = Math.max(0.5, Number(inlineH?.value) || 12);
+        const wVal = Math.max(0.5, Number(inlineW?.value) || 12);
+        const qVal = Math.max(1, parseInt(inlineQty?.value, 10) || 1);
+        const nameVal = (conv.fileName || 'sticker').trim();
+
+        let pngUrl = '';
+        try {
+          pngUrl = outCanvas.toDataURL('image/png');
+        } catch {
+          pngUrl = conv.dataUrl || '';
+        }
+
+        const designId = uid();
+        const design = {
+          id: designId,
+          name: nameVal,
+          widthCm: wVal,
+          heightCm: hVal,
+          aspectRatio: (wVal / hVal) || convRatio,
+          qty: qVal,
+          color: '#6366f1',
+          presetType: null,
+          _userSized: true,
+          dataUrl: pngUrl
+        };
+
+        const imgObj = new Image();
+        imgObj.onload = () => {
+          imageCache.set(designId, imgObj);
+          if (typeof computeAlphaBounds === 'function') {
+            alphaBoundsCache.set(designId, computeAlphaBounds(imgObj));
+          }
+          if (typeof renderCanvas === 'function') renderCanvas();
+        };
+        if (pngUrl) imgObj.src = pngUrl;
+
+        state.designs.push(design);
+        if (typeof autoPackAndRender === 'function') autoPackAndRender();
+        document.getElementById('btnTabPlano')?.click();
+        if (typeof showToast === 'function') {
+          showToast(`"${design.name}" (${hVal}×${wVal} cm · ×${qVal}) enviado al armador`, 'success');
+        }
+      });
+
+      const _origCloseSendModal = closeSendModal;
+      closeSendModal = function() {
+        _origCloseSendModal();
+        if (sendModal) sendModal.style.display = 'none';
+      };
+
+      btnSendConfirm?.addEventListener('click', () => {
+        if (!pendingSendPayload) return;
+        const { ratio } = pendingSendPayload;
+        const hVal = Math.max(0.5, Number(sendHeight?.value) || 10);
+        const wVal = Math.max(0.5, Number(sendWidth?.value) || 10);
+        const qVal = Math.max(1, parseInt(sendQty?.value, 10) || 1);
+        const nameVal = (sendName?.value || '').trim() || conv.fileName || 'sticker';
+
+        let pngUrl = '';
+        try {
+          pngUrl = outCanvas.toDataURL('image/png');
+        } catch {
+          pngUrl = conv.dataUrl || '';
+        }
+
+        const designId = uid();
+        const design = {
+          id: designId,
+          name: nameVal,
+          widthCm: wVal,
+          heightCm: hVal,
+          aspectRatio: (wVal / hVal) || ratio,
+          qty: qVal,
+          color: '#6366f1',
+          presetType: null,
+          _userSized: true,
+          dataUrl: pngUrl
+        };
+
+        const imgObj = new Image();
+        imgObj.onload = () => {
+          imageCache.set(designId, imgObj);
+          if (typeof computeAlphaBounds === 'function') {
+            alphaBoundsCache.set(designId, computeAlphaBounds(imgObj));
+          }
+          if (typeof renderCanvas === 'function') renderCanvas();
+        };
+        if (pngUrl) imgObj.src = pngUrl;
+
+        state.designs.push(design);
+        autoPackAndRender();
+        closeSendModal();
+        document.getElementById('btnTabPlano')?.click();
+        if (typeof showToast === 'function') {
+          showToast(`"${design.name}" (${hVal}×${wVal} cm · ×${qVal}) agregado al plano`, 'success');
+        }
+      });
+    })();
+
+  
+    // === v18: MÓDULOS INDEPENDIENTES (REGULADOR DE PLANO / CONVERTIDOR DE STICKER) ===
+    (function setupIndependentModules() {
+      const mainPlano = document.querySelector('main');
+      const viewConv = document.getElementById('converterStandaloneView');
+      const mountSlot = document.getElementById('converterMountSlot');
+      const modalConv = document.getElementById('stickerConverterModal');
+      const modalCard = modalConv ? modalConv.firstElementChild : null;
+      const tabPlano = document.getElementById('btnTabPlano');
+      const tabConv = document.getElementById('btnTabConverter');
+      const btnBack = document.getElementById('btnBackToPlano');
+      const btnCloseModal = document.getElementById('btnCloseStickerConverter');
+
+      let originalModalParent = modalCard ? modalCard.parentElement : null;
+
+      function activateModule(mode) {
+        const isConv = mode === 'converter';
+        const planoActions = document.getElementById('planoHeaderActions');
+        if (planoActions) planoActions.classList.toggle('hidden', isConv);
+        if (mainPlano) mainPlano.classList.toggle('hidden', isConv);
+        if (viewConv) viewConv.classList.toggle('hidden', !isConv);
+
+        if (tabPlano) {
+          tabPlano.className = isConv
+            ? 'px-3 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-700 text-xs font-semibold transition'
+            : 'px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold transition';
+        }
+        if (tabConv) {
+          tabConv.className = isConv
+            ? 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold transition'
+            : 'px-3 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-700 text-xs font-semibold transition';
+        }
+
+        if (modalCard && mountSlot && originalModalParent) {
+          if (isConv) {
+            modalCard.classList.remove('max-h-[92vh]', 'shadow-2xl');
+            mountSlot.appendChild(modalCard);
+          } else if (modalCard.parentElement === mountSlot) {
+            modalCard.classList.add('max-h-[92vh]', 'shadow-2xl');
+            originalModalParent.appendChild(modalCard);
+          }
+        }
+        if (modalConv) modalConv.classList.add('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      tabPlano?.addEventListener('click', () => activateModule('plano'));
+      tabConv?.addEventListener('click', () => activateModule('converter'));
+      btnBack?.addEventListener('click', () => activateModule('plano'));
+      btnCloseModal?.addEventListener('click', () => activateModule('plano'));
+    })();
+
+  
+    // === v29: ZOOM HASTA 800% EN PLANO + LUPA DE INSPECCIÓN EN CONVERTIDOR ===
+    document.getElementById('btnZoom400')?.addEventListener('click', () => setZoom(4));
+    document.getElementById('btnZoom800')?.addEventListener('click', () => setZoom(8));
+
+    (function initConverterLoupe() {
+      const wrap = document.getElementById('convOutputWrap');
+      const outCanvas = document.getElementById('convOutputCanvas');
+      const loupe = document.getElementById('convLoupeCanvas');
+      const btnToggle = document.getElementById('btnConvLoupe');
+      const btnMinus = document.getElementById('btnConvLoupeMinus');
+      const btnPlus = document.getElementById('btnConvLoupePlus');
+      const lblScale = document.getElementById('convLoupeScaleLabel');
+      if (!wrap || !outCanvas || !loupe || !btnToggle) return;
+
+      let enabled = false;
+      let mag = 3;
+      const lctx = loupe.getContext('2d');
+
+      function updateLoupeUi() {
+        btnToggle.textContent = enabled ? 'Lupa: ON' : 'Lupa: OFF';
+        btnToggle.className = enabled
+          ? 'px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold'
+          : 'px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-medium';
+        if (lblScale) lblScale.textContent = `${mag}×`;
+        if (!enabled) loupe.classList.add('hidden');
+      }
+
+      btnToggle.addEventListener('click', () => {
+        enabled = !enabled;
+        updateLoupeUi();
+      });
+      btnMinus?.addEventListener('click', () => {
+        mag = Math.max(2, mag - 1);
+        updateLoupeUi();
+      });
+      btnPlus?.addEventListener('click', () => {
+        mag = Math.min(10, mag + 1);
+        updateLoupeUi();
+      });
+
+      function drawLoupeAt(clientX, clientY) {
+        if (!enabled || !outCanvas.width || !outCanvas.height) return;
+        const wrapRect = wrap.getBoundingClientRect();
+        const cRect = outCanvas.getBoundingClientRect();
+        if (!cRect.width || !cRect.height) return;
+
+        const rx = clientX - wrapRect.left;
+        const ry = clientY - wrapRect.top;
+        const size = loupe.width;
+        const half = size / 2;
+        loupe.style.left = `${Math.max(4, Math.min(wrapRect.width - size - 4, rx - half))}px`;
+        loupe.style.top = `${Math.max(4, Math.min(wrapRect.height - size - 4, ry - half))}px`;
+        loupe.classList.remove('hidden');
+
+        const nx = (clientX - cRect.left) / cRect.width;
+        const ny = (clientY - cRect.top) / cRect.height;
+        const sxCenter = nx * outCanvas.width;
+        const syCenter = ny * outCanvas.height;
+        const sw = size / mag;
+        const sh = size / mag;
+
+        lctx.clearRect(0, 0, size, size);
+        lctx.save();
+        lctx.beginPath();
+        lctx.arc(half, half, half - 1, 0, Math.PI * 2);
+        lctx.clip();
+
+        // Fondo ajedrezado dentro de la lupa
+        const tile = 10;
+        for (let y = 0; y < size; y += tile) {
+          for (let x = 0; x < size; x += tile) {
+            lctx.fillStyle = ((x / tile + y / tile) % 2 === 0) ? '#1e293b' : '#0f172a';
+            lctx.fillRect(x, y, tile, tile);
+          }
+        }
+
+        lctx.imageSmoothingEnabled = false;
+        lctx.drawImage(
+          outCanvas,
+          sxCenter - sw / 2,
+          syCenter - sh / 2,
+          sw,
+          sh,
+          0,
+          0,
+          size,
+          size
+        );
+
+        // Retícula central
+        lctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+        lctx.lineWidth = 1;
+        lctx.beginPath();
+        lctx.moveTo(half - 10, half);
+        lctx.lineTo(half + 10, half);
+        lctx.moveTo(half, half - 10);
+        lctx.lineTo(half, half + 10);
+        lctx.stroke();
+        lctx.restore();
+      }
+
+      wrap.addEventListener('pointermove', (e) => {
+        if (!enabled) return;
+        drawLoupeAt(e.clientX, e.clientY);
+      });
+      wrap.addEventListener('pointerleave', () => {
+        loupe.classList.add('hidden');
+      });
+    })();
+
+  
+
+  </script>
+<!-- Modal de dimensiones y copias al enviar sticker al armador -->
+  <div id="convSendModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" style="z-index:9999;">
+    <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div>
+          <h3 class="text-base font-bold">Enviar sticker al armador</h3>
+          <p id="convSendSubtitle" class="text-xs text-slate-400">Define el tamaño y número de copias</p>
+        </div>
+        <button type="button" id="btnConvSendCancel" class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">×</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Nombre del diseño</label>
+          <input id="convSendName" type="text" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Alto (cm)</label>
+            <input id="convSendHeight" type="number" step="0.5" min="0.5" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Ancho (cm)</label>
+            <input id="convSendWidth" type="number" step="0.5" min="0.5" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Copias</label>
+            <input id="convSendQty" type="number" min="1" max="500" value="1" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300">
+          <input id="convSendLockRatio" type="checkbox" class="rounded accent-brand-500" checked />
+          Mantener proporción original
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button type="button" id="btnConvSendCancel2" class="px-3.5 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-medium">Cancelar</button>
+        <button type="button" id="btnConvSendConfirm" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">Agregar al plano</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
